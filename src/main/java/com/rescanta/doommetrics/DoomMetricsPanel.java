@@ -264,7 +264,7 @@ class DoomMetricsPanel extends PluginPanel
 	/** Each heading's total, large, at the head of the combat card. */
 	private final JLabel[] unitTotals = new JLabel[CombatMetric.Group.values().length];
 
-	DoomMetricsPanel(Runnable onOpenDetail, Runnable onReset)
+	DoomMetricsPanel(Runnable onOpenLast, Runnable onOpenBest, Runnable onReset)
 	{
 		setBackground(PanelStyle.BACKGROUND);
 		setLayout(new DynamicGridLayout(0, 1, 0, PanelStyle.SECTION_GAP));
@@ -276,7 +276,7 @@ class DoomMetricsPanel extends PluginPanel
 		add(PanelStyle.section("Combat", combatTabs, combatCard()));
 		add(PanelStyle.section(resetsTitle, null, resetsCard()));
 		add(PanelStyle.section("Milestones", tablePanel));
-		add(buttons(onOpenDetail, onReset));
+		add(buttons(onOpenLast, onOpenBest, onReset));
 
 		setLive(null);
 		setStats(null);
@@ -716,13 +716,19 @@ class DoomMetricsPanel extends PluginPanel
 		return panel;
 	}
 
-	/** The way into the detail window, and the reset under it. */
-	private JPanel buttons(Runnable onOpenDetail, Runnable onReset)
+	/** The ways into the detail window, side by side, and the reset under them. */
+	private JPanel buttons(Runnable onOpenLast, Runnable onOpenBest, Runnable onReset)
 	{
+		JPanel runs = new JPanel(new GridLayout(1, 2, PanelStyle.GRID * 2, 0));
+		runs.setBackground(PanelStyle.BACKGROUND);
+		runs.add(new CardButton("Last run",
+			"Break the run in progress, or the last one, down delve by delve", onOpenLast));
+		runs.add(new CardButton("Best run",
+			"Break your deepest run down delve by delve", onOpenBest));
+
 		JPanel panel = new JPanel(new DynamicGridLayout(0, 1, 0, PanelStyle.GRID * 2));
 		panel.setBackground(PanelStyle.BACKGROUND);
-		panel.add(new CardButton("Open run detail",
-			"Open a window breaking this run down delve by delve", onOpenDetail));
+		panel.add(runs);
 		panel.add(new CardButton("Reset session",
 			"Start a new session and discard the current run. Lifetime figures are kept.",
 			() -> confirmReset(onReset)));

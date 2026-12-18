@@ -233,6 +233,8 @@ public class PreviewShots
 		{
 		}, () ->
 		{
+		}, () ->
+		{
 		});
 		panel.setIcons(PreviewIcons.INSTANCE);
 		panel.showLifetime(lifetimeCombat);
@@ -290,8 +292,8 @@ public class PreviewShots
 		});
 		window.showGrouped(grouped);
 
-		window.setLive(scene.live(scene.config));
-		window.setDetail(scene.detail());
+		window.setLive(RunDetailWindow.View.LAST, scene.live(scene.config));
+		window.setDetail(RunDetailWindow.View.LAST, scene.detail(), null);
 
 		return PreviewRender.window(window, 980, height);
 	}

@@ -8,6 +8,10 @@ import java.awt.Rectangle;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
 import java.util.Set;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
@@ -24,11 +28,35 @@ import net.runelite.client.ui.components.materialtabs.MaterialTab;
 import net.runelite.client.ui.components.materialtabs.MaterialTabGroup;
 
 /**
- * One run, delve by delve: the chart and its legend. Shows the live run or the last one,
- * ignoring the overlay's linger and Clear. Swing thread only; the plugin owns the one instance.
+ * One run, delve by delve: the chart and its legend. A tab apiece for the last run - the live one
+ * while there is one, ignoring the overlay's linger and Clear - and the best. Swing thread only; the
+ * plugin owns the one instance.
  */
 class RunDetailWindow extends JFrame
 {
+	/** The runs the window has a tab for. */
+	enum View
+	{
+		LAST("Last run", "The run in progress, or the last one that ended", "No run yet"),
+		BEST("Best run", "Your deepest run; the newer one if two went as deep",
+			"No best run yet");
+
+		final String title;
+		final String tooltip;
+
+		/** What the sidebar says while this tab has no run. */
+		final String idle;
+
+		View(String title, String tooltip, String idle)
+		{
+			this.title = title;
+			this.tooltip = tooltip;
+			this.idle = idle;
+		}
+	}
+
+	private static final DateTimeFormatter ENDED_AT = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm");
+
 	/** Wide enough for the sidebar's longest name and its figure, and no wider. */
 	private static final int SIDEBAR_WIDTH = 224;
 
@@ -57,7 +85,20 @@ class RunDetailWindow extends JFrame
 	private final JLabel[] heroValues = new JLabel[DoomMetricsPanel.Live.HERO_ROWS];
 
 	private final JPanel summaryRows = PanelStyle.column(PanelStyle.ROW_GAP);
-	private final JLabel idle = PanelStyle.caption("No run yet", SwingConstants.LEFT);
+	private final JLabel idle = PanelStyle.caption(View.LAST.idle, SwingConstants.LEFT);
+
+	private final MaterialTabGroup views = new MaterialTabGroup();
+	private final MaterialTab[] viewTabs = new MaterialTab[View.values().length];
+
+	/** When the run on show ended, on the right of the tab row. */
+	private final JLabel ended = PanelStyle.caption("", SwingConstants.RIGHT);
+
+	/** Each tab's run, kept while another tab is up. */
+	private final RunDetail[] details = new RunDetail[View.values().length];
+	private final DoomMetricsPanel.Live[] lives = new DoomMetricsPanel.Live[View.values().length];
+	private final Instant[] endedAts = new Instant[View.values().length];
+
+	private View shown = View.LAST;
 
 	/** The rows under the two figures, built once and retexted - see {@link #setLive}. */
 	private final JLabel[] rowCaptions = new JLabel[DoomMetricsPanel.Live.ROWS];
@@ -99,20 +140,29 @@ class RunDetailWindow extends JFrame
 
 		buildSummary();
 
-		JPanel content = new JPanel(new BorderLayout(10, 0));
+		Arrays.fill(details, RunDetail.empty());
+
+		JPanel body = new JPanel(new BorderLayout(10, 0));
+		body.setBackground(PanelStyle.BACKGROUND);
+		body.add(sidebar(), BorderLayout.WEST);
+		body.add(PanelStyle.flatSection("Per delve", chart), BorderLayout.CENTER);
+
+		JPanel content = new JPanel(new BorderLayout(0, PanelStyle.SECTION_GAP));
 		content.setBackground(PanelStyle.BACKGROUND);
 		content.setBorder(new EmptyBorder(10, 10, 10, 10));
-		content.add(sidebar(), BorderLayout.WEST);
-		content.add(PanelStyle.flatSection("Per delve", chart), BorderLayout.CENTER);
+		content.add(viewRow(), BorderLayout.NORTH);
+		content.add(body, BorderLayout.CENTER);
 
 		setContentPane(content);
 		setMinimumSize(new Dimension(760, 460));
 		pack();
 	}
 
-	/** Shows the window, or brings it forward if it is already up behind something. */
-	void open(Component anchor)
+	/** Shows the window on {@code view}'s tab, or brings it forward if it is already up. */
+	void open(Component anchor, View view)
 	{
+		views.select(viewTabs[view.ordinal()]);
+
 		if (!isVisible())
 		{
 			setLocationRelativeTo(anchor);
@@ -126,10 +176,72 @@ class RunDetailWindow extends JFrame
 		requestFocus();
 	}
 
-	void setDetail(RunDetail detail)
+	/** @param endedAt when the run ended, or null while it is going or there is none */
+	void setDetail(View view, RunDetail detail, Instant endedAt)
 	{
+		details[view.ordinal()] = detail;
+		endedAts[view.ordinal()] = endedAt;
+
+		if (view == shown)
+		{
+			showDetail();
+		}
+	}
+
+	/** @param live the side panel's live rows for that tab's run, or null when there is none */
+	void setLive(View view, DoomMetricsPanel.Live live)
+	{
+		lives[view.ordinal()] = live;
+
+		if (view == shown)
+		{
+			showLive(live);
+		}
+	}
+
+	/** Which tab is up. */
+	View shownView()
+	{
+		return shown;
+	}
+
+	private void showView(View view)
+	{
+		shown = view;
+		idle.setText(view.idle);
+
+		// Forced, so the idle line takes its new words even with the same rows up.
+		shownRows = Integer.MIN_VALUE;
+		showDetail();
+		showLive(lives[view.ordinal()]);
+	}
+
+	private void showDetail()
+	{
+		RunDetail detail = details[shown.ordinal()];
+		Instant at = endedAts[shown.ordinal()];
 		chart.setDetail(detail);
 		legend.setDetail(detail);
+		ended.setText(at == null ? "" : "Ended " + ENDED_AT.format(at.atZone(ZoneId.systemDefault())));
+	}
+
+	/** Last run / Best run tabs, and when the run on show ended. */
+	private JPanel viewRow()
+	{
+		for (View view : View.values())
+		{
+			viewTabs[view.ordinal()] = PanelStyle.toggle(views, view.title, view.tooltip,
+				() -> showView(view));
+		}
+
+		views.setOpaque(false);
+		views.select(viewTabs[View.LAST.ordinal()]);
+
+		JPanel row = new JPanel(new BorderLayout(10, 0));
+		row.setBackground(PanelStyle.BACKGROUND);
+		row.add(views, BorderLayout.WEST);
+		row.add(ended, BorderLayout.EAST);
+		return row;
 	}
 
 	/**
@@ -153,8 +265,7 @@ class RunDetailWindow extends JFrame
 		legend.setIcons(icons);
 	}
 
-	/** @param live the side panel's live rows, or null when there is no run */
-	void setLive(DoomMetricsPanel.Live live)
+	private void showLive(DoomMetricsPanel.Live live)
 	{
 		int shown = -1;
 		status.show(live);
@@ -272,7 +383,7 @@ class RunDetailWindow extends JFrame
 		summary.add(hero);
 		summary.add(PanelStyle.rule());
 		summary.add(summaryRows);
-		setLive(null);
+		showLive(null);
 	}
 
 	private static JPanel pair(JLabel label, JLabel value)

@@ -3,17 +3,20 @@ package com.rescanta.doommetrics;
 import java.awt.image.BufferedImage;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import javax.swing.SwingUtilities;
 
 /**
  * Pushes snapshots from the client thread to the side panel and the run detail window, only when
- * something they draw has changed.
+ * something they draw has changed. The window has a tab for the last run and one for the best.
  */
 class PanelFeed
 {
 	/** A session shorter than this has no resets-per-hour yet: one quick reset is not a rate. */
 	private static final Duration MIN_RATE_SPAN = Duration.ofMinutes(10);
+
+	private static final RunDetailWindow.View[] VIEWS = RunDetailWindow.View.values();
 
 	private final DoomMetricsPlugin plugin;
 	private final DoomMetricsConfig config;
@@ -25,14 +28,15 @@ class PanelFeed
 	/** The plugin's icon, for the detail window's taskbar entry. */
 	private volatile BufferedImage icon;
 
-	// Swing thread only.
+	// Swing thread only: each tab's run, kept for a window not yet opened.
 	private RunDetailWindow detailWindow;
-	private RunDetail windowDetail = RunDetail.empty();
-	private DoomMetricsPanel.Live windowLive;
+	private final RunDetail[] windowDetails = new RunDetail[VIEWS.length];
+	private final Instant[] windowEndedAts = new Instant[VIEWS.length];
+	private final DoomMetricsPanel.Live[] windowLives = new DoomMetricsPanel.Live[VIEWS.length];
 
 	// Client thread only: what was last pushed, so an unchanged tick pushes nothing.
 	private String lastLiveKey;
-	private String lastDetailKey;
+	private final String[] lastDetailKeys = new String[VIEWS.length];
 
 	PanelFeed(DoomMetricsPlugin plugin, DoomMetricsConfig config, Totals totals,
 		MilestoneTracker milestones)
@@ -41,6 +45,7 @@ class PanelFeed
 		this.config = config;
 		this.totals = totals;
 		this.milestones = milestones;
+		Arrays.fill(windowDetails, RunDetail.empty());
 	}
 
 	/**
@@ -51,7 +56,8 @@ class PanelFeed
 	DoomMetricsPanel start(BufferedImage icon, Runnable onReset)
 	{
 		this.icon = icon;
-		panel = new DoomMetricsPanel(this::openDetailWindow, onReset);
+		panel = new DoomMetricsPanel(() -> openDetailWindow(RunDetailWindow.View.LAST),
+			() -> openDetailWindow(RunDetailWindow.View.BEST), onReset);
 		panel.setCombatFolding(GroupHeading.parseFolded(config.foldedCombatGroups()),
 			folded -> config.foldedCombatGroups(GroupHeading.formatFolded(folded)));
 		panel.setHideEmpty(config.hideEmptyCounters());
@@ -69,7 +75,7 @@ class PanelFeed
 	void forget()
 	{
 		lastLiveKey = null;
-		lastDetailKey = null;
+		Arrays.fill(lastDetailKeys, null);
 	}
 
 	/** Swing thread. */
@@ -117,20 +123,21 @@ class PanelFeed
 			return;
 		}
 
-		refreshDetail();
-
 		DelveRun display = plugin.getDisplayRun();
-		DelveRun detail = plugin.getDetailRun();
-		DoomMetricsPanel.Live live = display == null
-			? null
-			: DoomMetricsPanel.Live.of(display, config.paceMode(), plugin.targetDelve(),
-				config.targetPrediction());
+		DoomMetricsPanel.Live live = display == null ? null : liveOf(display);
 
 		// The window keeps drawing a run the overlay's linger has taken down.
-		DoomMetricsPanel.Live detailLive = detail == display
-			? live
-			: (detail == null ? null : DoomMetricsPanel.Live.of(detail, config.paceMode(),
-				plugin.targetDelve(), config.targetPrediction()));
+		DoomMetricsPanel.Live[] windowLive = new DoomMetricsPanel.Live[VIEWS.length];
+		StringBuilder windowKey = new StringBuilder();
+
+		for (RunDetailWindow.View view : VIEWS)
+		{
+			DelveRun shown = runFor(view);
+			refreshDetail(view, shown);
+			windowLive[view.ordinal()] = shown == display ? live : (shown == null ? null : liveOf(shown));
+			windowKey.append('|').append(windowLive[view.ordinal()] == null
+				? "" : windowLive[view.ordinal()].key());
+		}
 
 		Instant now = Instant.now();
 		DoomMetricsPanel.Stats stats = totals.stats(now);
@@ -138,8 +145,7 @@ class PanelFeed
 		Double resetsPerHour = perHour(resets.sessionResets, totals.sessionElapsed(now));
 		String key = (live == null ? "" : live.key())
 			+ "|" + stats.key() + "|" + totals.combatKey()
-			+ "|" + resets.key() + "|" + DoomFormat.pace(resetsPerHour)
-			+ (detailLive == live ? "" : "|" + (detailLive == null ? "" : detailLive.key()));
+			+ "|" + resets.key() + "|" + DoomFormat.pace(resetsPerHour) + windowKey;
 
 		if (key.equals(lastLiveKey))
 		{
@@ -158,13 +164,27 @@ class PanelFeed
 			target.setCombat(combat, lifetimeShown);
 			target.setResets(resets, resetsPerHour);
 
-			windowLive = detailLive;
-
-			if (detailWindow != null)
+			for (RunDetailWindow.View view : VIEWS)
 			{
-				detailWindow.setLive(detailLive);
+				windowLives[view.ordinal()] = windowLive[view.ordinal()];
+
+				if (detailWindow != null)
+				{
+					detailWindow.setLive(view, windowLive[view.ordinal()]);
+				}
 			}
 		});
+	}
+
+	private DoomMetricsPanel.Live liveOf(DelveRun run)
+	{
+		return DoomMetricsPanel.Live.of(run, config.paceMode(), plugin.targetDelve(),
+			config.targetPrediction());
+	}
+
+	private DelveRun runFor(RunDetailWindow.View view)
+	{
+		return view == RunDetailWindow.View.BEST ? plugin.getBestRun() : plugin.getDetailRun();
 	}
 
 	/** A count over the session as an hourly rate, or null while the session is too short to say. */
@@ -191,34 +211,35 @@ class PanelFeed
 		SwingUtilities.invokeLater(() -> target.setRows(rows));
 	}
 
-	private void refreshDetail()
+	private void refreshDetail(RunDetailWindow.View view, DelveRun target)
 	{
-		DelveRun target = plugin.getDetailRun();
 		String key = RunDetail.keyFor(target);
 
-		if (key.equals(lastDetailKey))
+		if (key.equals(lastDetailKeys[view.ordinal()]))
 		{
 			return;
 		}
 
-		lastDetailKey = key;
+		lastDetailKeys[view.ordinal()] = key;
 
 		// Built on the client thread, which owns the run, and immutable once built.
 		RunDetail detail = RunDetail.of(target);
+		Instant endedAt = target == null ? null : target.getEndedAt();
 
 		SwingUtilities.invokeLater(() ->
 		{
-			windowDetail = detail;
+			windowDetails[view.ordinal()] = detail;
+			windowEndedAts[view.ordinal()] = endedAt;
 
 			if (detailWindow != null)
 			{
-				detailWindow.setDetail(detail);
+				detailWindow.setDetail(view, detail, endedAt);
 			}
 		});
 	}
 
 	/** Swing thread. */
-	private void openDetailWindow()
+	private void openDetailWindow(RunDetailWindow.View view)
 	{
 		if (detailWindow == null)
 		{
@@ -227,11 +248,15 @@ class PanelFeed
 			detailWindow.setHideEmpty(config.hideEmptyCounters());
 			detailWindow.setFolding(GroupHeading.parseFolded(config.foldedDetailGroups()),
 				folded -> config.foldedDetailGroups(GroupHeading.formatFolded(folded)));
-			detailWindow.setDetail(windowDetail);
-			detailWindow.setLive(windowLive);
+			for (RunDetailWindow.View each : VIEWS)
+			{
+				detailWindow.setDetail(each, windowDetails[each.ordinal()],
+					windowEndedAts[each.ordinal()]);
+				detailWindow.setLive(each, windowLives[each.ordinal()]);
+			}
 		}
 
-		detailWindow.open(SwingUtilities.getWindowAncestor(panel));
+		detailWindow.open(SwingUtilities.getWindowAncestor(panel), view);
 	}
 
 	/** Shutdown only; a window the reader closes keeps its data for reopening. */
@@ -240,8 +265,9 @@ class PanelFeed
 		RunDetailWindow window = detailWindow;
 
 		detailWindow = null;
-		windowDetail = RunDetail.empty();
-		windowLive = null;
+		Arrays.fill(windowDetails, RunDetail.empty());
+		Arrays.fill(windowEndedAts, null);
+		Arrays.fill(windowLives, null);
 
 		if (window != null)
 		{
