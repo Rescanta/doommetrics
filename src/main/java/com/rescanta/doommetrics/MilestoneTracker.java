@@ -15,8 +15,7 @@ import net.runelite.api.GameState;
 import net.runelite.api.gameval.VarPlayerID;
 
 /**
- * Keeps the character's milestone table: banks milestone clears and the runs the resets card
- * counts; loads and seeds it.
+ * Keeps the character's milestone table: banks milestone clears, loads and seeds it.
  */
 @Slf4j
 class MilestoneTracker
@@ -29,7 +28,7 @@ class MilestoneTracker
 
 	private final MilestoneTable milestones = new MilestoneTable();
 
-	/** The milestone runs are being reset at: the target delve, rounded down to a row. */
+	/** The milestone the delve runs card follows: the target delve, rounded down to a row. */
 	private final IntSupplier resetTarget;
 
 	/**
@@ -44,16 +43,6 @@ class MilestoneTracker
 
 	/** Clears of each milestone this session, by delve. */
 	private final Map<Integer, Integer> sessionClears = new HashMap<>();
-
-	/**
-	 * The trip counted last, while it may still be going: TOTAL_DOM_LEVELS less the delves before
-	 * it, or -1. Kept across a toggle or session reset, which drop a run without ending it, and
-	 * stored with the table so a client restarted mid-trip has it too.
-	 */
-	private int countedTrip = -1;
-
-	/** Whether the run in progress is a counted trip still on delve 1: not an attempt yet. */
-	private boolean takeBackIfAbandoned;
 
 	MilestoneTracker(Client client, MilestoneStore milestoneStore, IntSupplier resetTarget,
 		BooleanSupplier belongsToRun, Runnable onChanged)
@@ -87,8 +76,7 @@ class MilestoneTracker
 		}
 
 		milestones.replaceAll(milestoneStore.load());
-		countedTrip = milestoneStore.loadCountedTrip();
-		// Another character's session: its resets are not this one's.
+		// Another character's session: its clears are not this one's.
 		improvedThisSession.clear();
 		sessionClears.clear();
 		seedFromDeepestLevel();
@@ -113,104 +101,12 @@ class MilestoneTracker
 			log.debug("Delve {} personal best is now {} ticks", level, ticks);
 		}
 
-		if (whole && ticks > 0 && level == resetTarget.getAsInt())
-		{
-			milestones.recordRecent(level, ticks);
-		}
-
 		sessionClears.merge(level, 1, Integer::sum);
 		milestoneStore.save(milestones);
 		onChanged.run();
 	}
 
-	/**
-	 * Counts a run towards the resets card's reach rate. A joined run on the trip counted last is
-	 * that trip picked up again - after a session reset, or the plugin turned off before its first
-	 * clear - and is not counted twice.
-	 *
-	 * @param level the delve the run starts on
-	 */
-	void runStarted(boolean partial, int level)
-	{
-		takeBackIfAbandoned = false;
-
-		if (!belongsToRun.getAsBoolean())
-		{
-			return;
-		}
-
-		int trip = trip(client.getVarpValue(VarPlayerID.TOTAL_DOM_LEVELS), level);
-		takeBackIfAbandoned = level <= 1;
-
-		if (partial && isSameTrip(countedTrip, trip))
-		{
-			log.debug("Joined the trip counted already, not counting it again");
-			return;
-		}
-
-		countedTrip = trip;
-		milestoneStore.saveCountedTrip(trip);
-		milestones.runStarted();
-		milestoneStore.save(milestones);
-	}
-
-	/**
-	 * Names a trip by the game's delve counter less the delves before {@code level}, or -1 while
-	 * the counter hasn't arrived.
-	 */
-	static int trip(int delvesCleared, int level)
-	{
-		return delvesCleared > 0 ? delvesCleared - (level - 1) : -1;
-	}
-
-	/**
-	 * One over is the same trip: the delve counter goes up with a clear, seconds before the delve
-	 * number moves on.
-	 */
-	static boolean isSameTrip(int counted, int trip)
-	{
-		return counted >= 0 && (trip == counted || trip == counted + 1);
-	}
-
-	/**
-	 * A run walked out of on delve 1 comes back off the reach rate's count. One joined deeper had
-	 * clears, unwatched, so it was an attempt.
-	 */
-	void runAbandoned()
-	{
-		boolean takeBack = takeBackIfAbandoned;
-		takeBackIfAbandoned = false;
-		forgetTrip();
-
-		if (!takeBack || !belongsToRun.getAsBoolean())
-		{
-			return;
-		}
-
-		milestones.runAbandoned();
-		milestoneStore.save(milestones);
-		onChanged.run();
-	}
-
-	/** The trip counted last is over, so a joined run can't be it. */
-	void runEnded()
-	{
-		takeBackIfAbandoned = false;
-		forgetTrip();
-	}
-
-	/** Not written on another character's profile - see {@link #belongsToRun}. */
-	private void forgetTrip()
-	{
-		if (countedTrip >= 0 && belongsToRun.getAsBoolean())
-		{
-			milestoneStore.saveCountedTrip(-1);
-		}
-
-		countedTrip = -1;
-	}
-
-	/** The resets card's figures, for runs aimed at the current target. */
+	/** The delve runs card's figures, for the current target. */
 	ResetSummary summary()
 	{
 		int target = resetTarget.getAsInt();

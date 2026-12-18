@@ -245,17 +245,16 @@ class DoomMetricsPanel extends PluginPanel
 	private final Meter sessionMeter = new Meter(PanelStyle.ACCENT, PanelStyle.METER_HEIGHT);
 	private final Meter lifetimeMeter = new Meter(LIFETIME_METER, PanelStyle.METER_HEIGHT);
 
-	/** The resets card: its title names the milestone, which follows the target delve. */
-	private final JLabel resetsTitle = PanelStyle.title("Resets");
-	private final PanelStyle.Figure reachRate = PanelStyle.statFigure(SwingConstants.LEFT);
-	private final JLabel reachCount = PanelStyle.caption("-", SwingConstants.LEFT);
+	/** The delve runs card: its title names the milestone, which follows the target delve. */
+	private final JLabel resetsTitle = PanelStyle.title("Delve runs");
 	private final JLabel averageTime = PanelStyle.stat("-", SwingConstants.LEFT);
-	private final JLabel bestTime = PanelStyle.caption("-", SwingConstants.LEFT);
+	private final JLabel bestTime = PanelStyle.stat("-", SwingConstants.LEFT);
+	private final JLabel clearCount = PanelStyle.body("-", SwingConstants.RIGHT);
 	private final JLabel sessionResets = PanelStyle.body("-", SwingConstants.RIGHT);
 	private final JLabel recentTime = PanelStyle.body("-", SwingConstants.RIGHT);
 	private final JLabel recentCaption = PanelStyle.caption("Last 10", SwingConstants.LEFT);
 	private final JLabel resetsEmpty = PanelStyle.caption("<html><body style='width:150px'>"
-		+ "Nothing here yet. Your next run starts filling it in.</body></html>",
+		+ "Nothing here yet. Your first clear of this delve starts filling it in.</body></html>",
 		SwingConstants.LEFT);
 	private final JPanel resetsBody = PanelStyle.column(PanelStyle.ROW_GAP);
 	private final JPanel resetsRows = PanelStyle.column(PanelStyle.ROW_GAP);
@@ -475,17 +474,17 @@ class DoomMetricsPanel extends PluginPanel
 	}
 
 	/**
-	 * Repaints the resets card.
+	 * Repaints the delve runs card.
 	 *
-	 * @param summary        how runs aimed at the target have gone, or null for none yet
-	 * @param sessionPerHour targets cleared per hour this session, or null while there is no rate
+	 * @param summary        how runs through the milestone have gone, or null for none yet
+	 * @param sessionPerHour clears of it per hour this session, or null while there is no rate
 	 */
 	void setResets(ResetSummary summary, Double sessionPerHour)
 	{
-		resetsTitle.setText(summary == null ? "Resets" : "Delve " + summary.target + " resets");
+		resetsTitle.setText(summary == null ? "Delve runs" : "Delve " + summary.target + " runs");
 		resetsBody.removeAll();
 
-		if (summary == null || summary.runs == 0)
+		if (summary == null || summary.isEmpty())
 		{
 			resetsBody.add(resetsEmpty);
 			resetsBody.revalidate();
@@ -493,17 +492,12 @@ class DoomMetricsPanel extends PluginPanel
 			return;
 		}
 
-		double rate = summary.reachRate();
-		reachRate.setText(Math.round(rate * 100) + "%");
-		reachRate.setForeground(DoomColors.PLAIN);
-		reachCount.setText(DoomFormat.count(summary.reached) + " / "
-			+ DoomFormat.count(summary.runs) + " runs");
-
-		averageTime.setText(DoomFormat.tickDuration(summary.averageTicks));
+		averageTime.setText(time(summary.averageTicks));
 		averageTime.setForeground(summary.averageTicks > 0 ? DoomColors.PLAIN : DoomColors.DIMMED);
-		bestTime.setText(summary.bestTicks > 0
-			? "best " + DoomFormat.tickDuration(summary.bestTicks)
-			: "no time yet");
+		bestTime.setText(time(summary.bestTicks));
+		bestTime.setForeground(summary.bestTicks > 0 ? DoomColors.PLAIN : DoomColors.DIMMED);
+
+		apply(clearCount, DoomFormat.count(summary.clears));
 
 		apply(sessionResets, DoomFormat.count(summary.sessionResets)
 			+ (sessionPerHour == null ? "" : " (" + DoomFormat.pace(sessionPerHour) + ")"));
@@ -516,6 +510,12 @@ class DoomMetricsPanel extends PluginPanel
 		resetsBody.add(resetsRows);
 		resetsBody.revalidate();
 		resetsBody.repaint();
+	}
+
+	/** A time to the milestone, or - for none yet. */
+	private static String time(int ticks)
+	{
+		return ticks > 0 ? DoomFormat.tickDuration(ticks) : "-";
 	}
 
 	/** The latest times' average, and how far it is off the whole average, or - for none. */
@@ -554,32 +554,22 @@ class DoomMetricsPanel extends PluginPanel
 			: ColorScheme.PROGRESS_ERROR_COLOR;
 	}
 
-	/** The reach rate and the average time as tiles, then a row each for the rest. */
+	/** The average and best times as tiles, then a row each for the rest. */
 	private JPanel resetsCard()
 	{
-		JLabel reachCaption = PanelStyle.caption("Reached", SwingConstants.LEFT);
-		JLabel averageCaption = PanelStyle.caption("Average time", SwingConstants.LEFT);
-
-		JPanel reach = new JPanel(new BorderLayout());
-		reach.setOpaque(false);
-		reach.add(reachRate, BorderLayout.NORTH);
-		reach.add(reachCount, BorderLayout.CENTER);
-
-		JPanel average = new JPanel(new BorderLayout());
-		average.setOpaque(false);
-		average.add(averageTime, BorderLayout.NORTH);
-		average.add(bestTime, BorderLayout.CENTER);
-
-		JPanel reachTile = PanelStyle.tile(reachCaption, reach);
-		reachTile.setToolTipText("Runs that cleared this delve, out of all runs started");
-		JPanel averageTile = PanelStyle.tile(averageCaption, average);
+		JPanel averageTile = PanelStyle.tile(
+			PanelStyle.caption("Average", SwingConstants.LEFT), averageTime);
 		averageTile.setToolTipText("Average time from the start of a run to clearing this delve,"
-			+ " restocking included");
+			+ " restocking included. Runs aimed deeper count too.");
+		JPanel bestTile = PanelStyle.tile(PanelStyle.caption("Best", SwingConstants.LEFT), bestTime);
+		bestTile.setToolTipText("Your quickest time from the start of a run to clearing this delve");
 
 		resetsTiles.setOpaque(false);
-		resetsTiles.add(reachTile);
 		resetsTiles.add(averageTile);
+		resetsTiles.add(bestTile);
 
+		JLabel runs = PanelStyle.caption("Runs", SwingConstants.LEFT);
+		runs.setToolTipText("Runs that cleared this delve");
 		JLabel session = PanelStyle.caption("This session", SwingConstants.LEFT);
 		session.setToolTipText("Times you cleared this delve this session, and how many per hour");
 		recentCaption.setToolTipText("Average time over your latest runs, and how it compares to"
@@ -587,12 +577,12 @@ class DoomMetricsPanel extends PluginPanel
 
 		resetsRows.setOpaque(false);
 		resetsRows.setBorder(new EmptyBorder(PanelStyle.GRID, 2, 0, 2));
+		resetsRows.add(line(runs, clearCount));
 		resetsRows.add(line(session, sessionResets));
 		resetsRows.add(line(recentCaption, recentTime));
 
 		resetsBody.setOpaque(false);
-		resetsBody.setToolTipText("Your target delve rounded down to a multiple of 10. Counted"
-			+ " since this plugin version.");
+		resetsBody.setToolTipText("Your target delve rounded down to a multiple of 10");
 		return resetsBody;
 	}
 

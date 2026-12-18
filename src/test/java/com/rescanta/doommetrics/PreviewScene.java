@@ -556,24 +556,24 @@ final class PreviewScene
 		return rows(50);
 	}
 
-	/** The target every scene aims for, which is also the resets card's milestone. */
+	/** The target every scene aims for, which is also the delve runs card's milestone. */
 	private static final int RESET_TARGET = 50;
 
 	/**
-	 * The resets card: a character a few hundred runs in, or nothing at all for one whose table is
+	 * The delve runs card: a character a few hundred runs in, or nothing at all for one whose table is
 	 * empty.
 	 */
 	ResetSummary resets()
 	{
 		if (rows.isEmpty())
 		{
-			return new ResetSummary(RESET_TARGET, 0, 0, 0, 0, 0, 0, 0);
+			return new ResetSummary(RESET_TARGET, 0, 0, 0, 0, 0, 0);
 		}
 
-		return new ResetSummary(RESET_TARGET, 297, 184, 12_900, 11_600, 10, 12_450, 6);
+		return new ResetSummary(RESET_TARGET, 184, 12_900, 11_600, 10, 12_450, 6);
 	}
 
-	/** Resets an hour for the card's session line. */
+	/** Clears an hour for the card's session line. */
 	static final double RESETS_PER_HOUR = 2.1;
 
 	/** A milestone row every ten delves down to {@code deepest}, one of them freshly beaten. */

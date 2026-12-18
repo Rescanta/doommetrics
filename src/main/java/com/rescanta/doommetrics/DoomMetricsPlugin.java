@@ -1047,7 +1047,6 @@ public class DoomMetricsPlugin extends Plugin
 		settleSuspended();
 		watch(new DelveRun(startedAt, level, partial, partial ? sessionAnchor() : null),
 			runHistoryStore.currentProfile(), startedAt);
-		milestones.runStarted(partial, level);
 		log.debug("Doom run started on delve {} (partial={})", level, partial);
 	}
 
@@ -1113,11 +1112,8 @@ public class DoomMetricsPlugin extends Plugin
 
 		if (reason == EndReason.ABANDONED)
 		{
-			milestones.runAbandoned();
 			return;
 		}
-
-		milestones.runEnded();
 
 		lastRun = ended;
 		lastRunCleared = false;
