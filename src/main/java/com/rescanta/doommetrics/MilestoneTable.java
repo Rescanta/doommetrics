@@ -8,17 +8,17 @@ import java.util.NavigableMap;
 import java.util.TreeMap;
 
 /**
- * The lifetime record of how deep this character has been, one row per ten delves, and the running
- * counts the resets card is worked out from. Every figure is a total, so the table grows with how
- * deep the character has been and never with how many runs it has done. Times are in game ticks,
- * the unit the game counts delves in.
+ * The lifetime record of how deep this character has been, one row per ten delves, which the delve
+ * runs card is worked out from. Every figure is a total or capped, so the table grows with how deep
+ * the character has been and never with how many runs it has done. Times are in game ticks, the
+ * unit the game counts delves in.
  */
 class MilestoneTable
 {
 	/** Rows exist for every tenth delve: 10, 20, 30 and so on. */
 	static final int INTERVAL = 10;
 
-	/** How many of the latest times to the target are kept, for the card's recent average. */
+	/** How many of the latest times to a milestone are kept, for the card's recent average. */
 	static final int RECENT = 10;
 
 	static final class Row
@@ -28,15 +28,12 @@ class MilestoneTable
 		/** Ticks from the run start to the clear, or 0 when no trusted time has been banked. */
 		int pbTicks;
 
-		/**
-		 * Clears since the reset counters began. Unlike {@link #kc} it leaves out rows cleared
-		 * before them, so it can be set against {@link MilestoneTable#runs}.
-		 */
-		int counted;
-
 		/** Clears with an exact time, and those times added up, for the average. */
 		int timed;
 		long sumTicks;
+
+		/** The latest exact times, oldest first, up to {@link #RECENT}; null for none. */
+		List<Integer> recent;
 
 		boolean hasPb()
 		{
@@ -48,19 +45,9 @@ class MilestoneTable
 	static final class Saved
 	{
 		Map<Integer, Row> rows;
-
-		/** Runs since the reset counters began, joined ones included. */
-		int runs;
-
-		/** Which milestone {@link #recent} is for, and its latest exact times, oldest first. */
-		int recentTarget;
-		List<Integer> recent;
 	}
 
 	private final NavigableMap<Integer, Row> rows = new TreeMap<>();
-	private final List<Integer> recent = new ArrayList<>();
-	private int recentTarget;
-	private int runs;
 
 	static boolean isMilestone(int delve)
 	{
@@ -84,7 +71,7 @@ class MilestoneTable
 	 *
 	 * @param pbTicks elapsed ticks from the run start to this clear, or 0 if no time can be trusted
 	 * @param whole   whether the run was watched from delve 1. Only such a run's time goes into
-	 *                the average: a joined run's is an upper bound, fair as a best it can only
+	 *                the averages: a joined run's is an upper bound, fair as a best it can only
 	 *                fail to beat
 	 * @return true if this beat the stored personal best
 	 */
@@ -92,12 +79,12 @@ class MilestoneTable
 	{
 		Row row = rows.computeIfAbsent(delve, d -> new Row());
 		row.kc++;
-		row.counted++;
 
 		if (whole && pbTicks > 0)
 		{
 			row.timed++;
 			row.sumTicks += pbTicks;
+			addRecent(row, pbTicks);
 		}
 
 		if (pbTicks <= 0 || (row.hasPb() && pbTicks >= row.pbTicks))
@@ -109,34 +96,18 @@ class MilestoneTable
 		return true;
 	}
 
-	void runStarted()
+	private static void addRecent(Row row, int ticks)
 	{
-		runs++;
-	}
-
-	/** Takes back a run walked out of before its first clear: it was never an attempt. */
-	void runAbandoned()
-	{
-		runs = Math.max(0, runs - 1);
-	}
-
-	/**
-	 * Keeps an exact time to the milestone being reset at. Changing that milestone starts the list
-	 * over, since times to different depths cannot be averaged together.
-	 */
-	void recordRecent(int target, int ticks)
-	{
-		if (target != recentTarget)
+		if (row.recent == null)
 		{
-			recent.clear();
-			recentTarget = target;
+			row.recent = new ArrayList<>();
 		}
 
-		recent.add(ticks);
+		row.recent.add(ticks);
 
-		if (recent.size() > RECENT)
+		while (row.recent.size() > RECENT)
 		{
-			recent.remove(0);
+			row.recent.remove(0);
 		}
 	}
 
@@ -165,9 +136,6 @@ class MilestoneTable
 	void replaceAll(Saved loaded)
 	{
 		rows.clear();
-		recent.clear();
-		recentTarget = 0;
-		runs = 0;
 
 		if (loaded == null)
 		{
@@ -180,30 +148,37 @@ class MilestoneTable
 			{
 				if (delve != null && row != null && delve > 0)
 				{
+					row.recent = cleanRecent(row.recent);
 					rows.put(delve, row);
 				}
 			});
 		}
+	}
 
-		if (loaded.recent != null && loaded.recentTarget > 0)
+	/** A stored recent list with anything unusable dropped, trimmed to the cap, or null for none. */
+	private static List<Integer> cleanRecent(List<Integer> stored)
+	{
+		if (stored == null)
 		{
-			recentTarget = loaded.recentTarget;
+			return null;
+		}
 
-			for (Integer ticks : loaded.recent)
-			{
-				if (ticks != null && ticks > 0)
-				{
-					recent.add(ticks);
-				}
-			}
+		List<Integer> clean = new ArrayList<>();
 
-			while (recent.size() > RECENT)
+		for (Integer ticks : stored)
+		{
+			if (ticks != null && ticks > 0)
 			{
-				recent.remove(0);
+				clean.add(ticks);
 			}
 		}
 
-		runs = Math.max(0, loaded.runs);
+		while (clean.size() > RECENT)
+		{
+			clean.remove(0);
+		}
+
+		return clean.isEmpty() ? null : clean;
 	}
 
 	/** Everything the table holds, in the shape it is stored in. */
@@ -211,41 +186,37 @@ class MilestoneTable
 	{
 		Saved saved = new Saved();
 		saved.rows = getRows();
-		saved.runs = runs;
-		saved.recentTarget = recentTarget;
-		saved.recent = Collections.unmodifiableList(recent);
 		return saved;
 	}
 
 	/**
-	 * The resets card's figures for runs aimed at {@code target}.
+	 * The delve runs card's figures for {@code target}.
 	 *
 	 * @param target a milestone delve
 	 */
-	ResetSummary summary(int target, int sessionResets)
+	ResetSummary summary(int target, int sessionClears)
 	{
 		Row row = rows.get(target);
-		int recentAverage = 0;
 
-		if (recentTarget == target && !recent.isEmpty())
+		if (row == null)
 		{
-			long sum = 0;
-
-			for (int ticks : recent)
-			{
-				sum += ticks;
-			}
-
-			recentAverage = (int) (sum / recent.size());
+			return new ResetSummary(target, 0, 0, 0, 0, 0, sessionClears);
 		}
 
-		return new ResetSummary(target, runs,
-			row == null ? 0 : row.counted,
-			row == null || row.timed == 0 ? 0 : (int) (row.sumTicks / row.timed),
-			row == null ? 0 : row.pbTicks,
-			recentTarget == target ? recent.size() : 0,
-			recentAverage,
-			sessionResets);
+		int recentCount = row.recent == null ? 0 : row.recent.size();
+		long recentSum = 0;
+
+		for (int i = 0; i < recentCount; i++)
+		{
+			recentSum += row.recent.get(i);
+		}
+
+		return new ResetSummary(target, row.kc,
+			row.timed == 0 ? 0 : (int) (row.sumTicks / row.timed),
+			row.pbTicks,
+			recentCount,
+			recentCount == 0 ? 0 : (int) (recentSum / recentCount),
+			sessionClears);
 	}
 
 	NavigableMap<Integer, Row> getRows()

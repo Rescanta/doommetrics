@@ -1,21 +1,18 @@
 package com.rescanta.doommetrics;
 
 /**
- * How runs aimed at one milestone have gone, for the side panel's resets card. Worked out from the
- * milestone table's running counts, so every figure is since those counts began. Immutable.
+ * How runs through one milestone have gone, for the side panel's delve runs card. Worked out from
+ * the milestone table, so a run aimed deeper counts towards every milestone it cleared. Immutable.
  */
 final class ResetSummary
 {
-	/** The milestone the runs are aimed at: the target delve, rounded down to a row. */
+	/** The milestone: the target delve, rounded down to a row. */
 	final int target;
 
-	/** Runs started. */
-	final int runs;
+	/** Runs that cleared it: the milestone's kill count. */
+	final int clears;
 
-	/** Of those, how many cleared the target. */
-	final int reached;
-
-	/** Ticks to the target on an average run and on the best one, or 0 for none yet. */
+	/** Ticks to the milestone on an average run and on the best one, or 0 for none yet. */
 	final int averageTicks;
 	final int bestTicks;
 
@@ -23,15 +20,14 @@ final class ResetSummary
 	final int recentCount;
 	final int recentTicks;
 
-	/** Targets cleared since the client started. */
+	/** Clears of the milestone since the client started. */
 	final int sessionResets;
 
-	ResetSummary(int target, int runs, int reached, int averageTicks, int bestTicks,
-		int recentCount, int recentTicks, int sessionResets)
+	ResetSummary(int target, int clears, int averageTicks, int bestTicks, int recentCount,
+		int recentTicks, int sessionResets)
 	{
 		this.target = target;
-		this.runs = runs;
-		this.reached = reached;
+		this.clears = clears;
 		this.averageTicks = averageTicks;
 		this.bestTicks = bestTicks;
 		this.recentCount = recentCount;
@@ -39,16 +35,16 @@ final class ResetSummary
 		this.sessionResets = sessionResets;
 	}
 
-	/** The share of runs that reached the target, from 0 to 1, or -1 before any run is counted. */
-	double reachRate()
+	/** Whether there is anything to show: a clear, or a best carried over from the seeded table. */
+	boolean isEmpty()
 	{
-		return runs <= 0 ? -1 : Math.min(1, (double) reached / runs);
+		return clears == 0 && bestTicks == 0;
 	}
 
 	/** Enough to tell one repaint from the next. */
 	String key()
 	{
-		return target + "|" + runs + "|" + reached + "|" + averageTicks + "|" + bestTicks + "|"
-			+ recentCount + "|" + recentTicks + "|" + sessionResets;
+		return target + "|" + clears + "|" + averageTicks + "|" + bestTicks + "|" + recentCount + "|"
+			+ recentTicks + "|" + sessionResets;
 	}
 }
