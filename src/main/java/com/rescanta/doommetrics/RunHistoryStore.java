@@ -22,7 +22,8 @@ import net.runelite.client.config.ConfigManager;
 /**
  * Finished runs, one JSON line each, in a file per character under {@code .runelite/doommetrics/}.
  * Not in config: values are size-capped and rewritten whole. Nothing reads it back yet. Disk access
- * runs on the shared executor.
+ * runs on the shared executor. The last and best runs, whole, are kept beside it by
+ * {@link SavedRunStore}.
  */
 @Slf4j
 @Singleton
@@ -248,12 +249,18 @@ class RunHistoryStore
 	/** The profile key (account hash or display name), made safe for a filename. */
 	static String fileName(String profileKey)
 	{
+		return baseName(profileKey) + ".jsonl";
+	}
+
+	/** {@link #fileName} without its extension, which the character's other files share. */
+	static String baseName(String profileKey)
+	{
 		// Trimming the separators matters as much as folding them: it is what turns a key with
 		// nothing usable in it into "unknown" rather than a file called "_".
 		String safe = profileKey.toLowerCase()
 			.replaceAll("[^a-z0-9]+", "_")
 			.replaceAll("^_+|_+$", "");
 
-		return (safe.isEmpty() ? "unknown" : safe) + ".jsonl";
+		return safe.isEmpty() ? "unknown" : safe;
 	}
 }

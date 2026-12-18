@@ -68,7 +68,7 @@ public class PreviewWindow
 
 	private final PreviewPlugin plugin = new PreviewPlugin();
 	private final DoomMetricsOverlay overlay = new DoomMetricsOverlay(plugin, config);
-	private final DoomMetricsPanel panel = new DoomMetricsPanel(this::openDetail, () ->
+	private final DoomMetricsPanel panel = new DoomMetricsPanel(this::openDetail, this::openDetail, () ->
 	{
 	});
 
@@ -303,7 +303,7 @@ public class PreviewWindow
 		{
 			// The head of the detail window is the same rows the side panel draws, so a knob
 			// turned in the preview has to move both of them.
-			detail.setLive(scene.live(config));
+			detail.setLive(RunDetailWindow.View.LAST, scene.live(config));
 			detail.setHideEmpty(config.hideEmptyCounters);
 		}
 
@@ -323,9 +323,9 @@ public class PreviewWindow
 
 		detail.setHideEmpty(config.hideEmptyCounters);
 
-		detail.setLive(scene.live(config));
-		detail.setDetail(scene.detail());
-		detail.open(canvas);
+		detail.setLive(RunDetailWindow.View.LAST, scene.live(config));
+		detail.setDetail(RunDetailWindow.View.LAST, scene.detail(), null);
+		detail.open(canvas, RunDetailWindow.View.LAST);
 	}
 
 	private void writeShots()

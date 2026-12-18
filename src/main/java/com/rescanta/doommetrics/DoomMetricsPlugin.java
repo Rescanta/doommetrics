@@ -4,6 +4,7 @@ import com.google.inject.Provides;
 import java.awt.image.BufferedImage;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import javax.inject.Inject;
 import javax.swing.SwingUtilities;
@@ -113,6 +114,9 @@ public class DoomMetricsPlugin extends Plugin
 	private RunHistoryStore runHistoryStore;
 
 	@Inject
+	private SavedRunStore savedRunStore;
+
+	@Inject
 	private ItemManager itemManager;
 
 	@Inject
@@ -145,6 +149,19 @@ public class DoomMetricsPlugin extends Plugin
 
 	/** Clear took {@link #lastRun} off the game screen (the detail window still shows it). */
 	private boolean lastRunCleared;
+
+	/**
+	 * The character {@link #savedLast} and {@link #savedBest} belong to. Not session state: a
+	 * session reset keeps them, as the disk does.
+	 */
+	private String savedProfile;
+
+	/** The last run that ended past a clear, from this session or off disk. */
+	private DelveRun savedLast;
+
+	/** The deepest run that ended past a clear - see {@link SavedRunStore#canBeBest}. */
+	private DelveRun savedBest;
+	private SavedRun savedBestRecord;
 
 	/** Set while {@link #run} is held open across a lost connection. */
 	private ResumeCheck resumeCheck;
@@ -228,6 +245,7 @@ public class DoomMetricsPlugin extends Plugin
 			reset();
 			milestones.load();
 			loadTotals();
+			loadSavedRuns();
 
 			// Held by a run from before the client last closed, which cannot be carried on now.
 			if (suspended == null)
@@ -416,6 +434,10 @@ public class DoomMetricsPlugin extends Plugin
 		totals.reset();
 		milestones.reset();
 		combat.reset();
+		savedProfile = null;
+		savedLast = null;
+		savedBest = null;
+		savedBestRecord = null;
 
 		loginAt = null;
 		loggingIn = false;
@@ -478,10 +500,22 @@ public class DoomMetricsPlugin extends Plugin
 		return lastRun;
 	}
 
-	/** The run the detail window shows: ignores linger and Clear. */
+	/** The run the detail window's last-run tab shows: ignores linger and Clear. */
 	DelveRun getDetailRun()
 	{
-		return run != null ? run : lastRun;
+		if (run != null)
+		{
+			return run;
+		}
+
+		// A walk in and straight back out ends a run too, but leaves nothing to look at.
+		return lastRun != null && (lastRun.lastLevel() > 0 || savedLast == null) ? lastRun : savedLast;
+	}
+
+	/** The run the detail window's best-run tab shows, or null for none yet. */
+	DelveRun getBestRun()
+	{
+		return savedBest;
 	}
 
 	/** The target delve, or 0 when the target is switched off. */
@@ -797,6 +831,70 @@ public class DoomMetricsPlugin extends Plugin
 		closeRunFromAnotherCharacter();
 		milestones.load();
 		loadTotals();
+		loadSavedRuns();
+	}
+
+	/** Reads the character's last and best runs for the detail window. */
+	private void loadSavedRuns()
+	{
+		String profile = runHistoryStore.currentProfile();
+
+		// Logged out, the runs on show stay up until someone logs in.
+		if (profile == null || profile.equals(savedProfile))
+		{
+			return;
+		}
+
+		savedProfile = profile;
+		savedLast = null;
+		savedBest = null;
+		savedBestRecord = null;
+		feed.refreshLive();
+
+		savedRunStore.load(profile, (last, best) -> clientThread.invoke(() ->
+		{
+			if (!Objects.equals(profile, savedProfile))
+			{
+				return;
+			}
+
+			// A run that ended while this was being read is newer than anything on disk.
+			if (savedLast == null)
+			{
+				savedLast = DelveRun.restore(last);
+			}
+
+			if (best != null && SavedRunStore.better(savedBestRecord, best) == best)
+			{
+				savedBest = DelveRun.restore(best);
+				savedBestRecord = best;
+			}
+
+			log.debug("Loaded saved runs: last to delve {}, best to delve {}",
+				savedLast == null ? 0 : savedLast.lastLevel(),
+				savedBest == null ? 0 : savedBest.lastLevel());
+			feed.refreshLive();
+		}));
+	}
+
+	/** Keeps an ended run as the last, and the best if it is, in memory and on disk. */
+	private void saveEndedRun(DelveRun ended, String profile)
+	{
+		if (ended.lastLevel() == 0)
+		{
+			return;
+		}
+
+		SavedRun saved = ended.save();
+		savedRunStore.save(profile, saved);
+		savedLast = ended;
+
+		if (Objects.equals(profile, savedProfile) && SavedRunStore.canBeBest(saved)
+			&& SavedRunStore.better(savedBestRecord, saved) == saved)
+		{
+			savedBest = ended;
+			savedBestRecord = saved;
+		}
 	}
 
 	/** A run held open across a lost connection ends where it was if we come back as an alt. */
@@ -1124,6 +1222,7 @@ public class DoomMetricsPlugin extends Plugin
 
 		runHistoryStore.append(recordOf(ended, ended.getEndedAt(), reason, diedOnLevel, false),
 			profileOf(runProfile));
+		saveEndedRun(ended, profileOf(runProfile));
 
 		if (!config.announceRunEnd() || ended.lastLevel() == 0)
 		{
