@@ -213,12 +213,6 @@ class RunDetailWindow extends JFrame
 		}
 	}
 
-	/** Which tab is up. */
-	View shownView()
-	{
-		return shown;
-	}
-
 	private void showView(View view)
 	{
 		shown = view;

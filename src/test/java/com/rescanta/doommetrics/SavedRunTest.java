@@ -131,6 +131,22 @@ public class SavedRunTest
 		assertEquals(4, restored.lastLevel());
 	}
 
+	/** Leaving after a long wait on the last clear keeps that wait cut when restored. */
+	@Test
+	public void aTrailingWaitBeforeLeavingStaysCut()
+	{
+		DelveRun original = new DelveRun(START, 1, false);
+		original.setAfkAfter(Duration.ofMinutes(3));
+		original.bossAppeared(at(3));
+		original.complete(1, at(60), Duration.ofSeconds(57));
+		original.end(EndReason.FINISHED, at(660), -1);
+
+		DelveRun restored = roundTrip(original);
+
+		assertEquals(RunDetail.of(original).at(1).fullTime, RunDetail.of(restored).at(1).fullTime);
+		assertEquals(Duration.ofMinutes(2), RunDetail.of(restored).at(1).fullTime);
+	}
+
 	@Test
 	public void aRecordWithNoClearIsNotARun()
 	{

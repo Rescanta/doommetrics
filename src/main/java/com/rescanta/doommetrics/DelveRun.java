@@ -667,6 +667,17 @@ class DelveRun
 			saved.away.add(cut);
 		}
 
+		// Left during a wait long enough to be time away, with no boss spawn to close it.
+		Instant trailing = endedAt == null ? null : afkFrom(endedAt);
+
+		if (trailing != null)
+		{
+			SavedRun.Away cut = new SavedRun.Away();
+			cut.from = trailing.toEpochMilli();
+			cut.to = endedAt.toEpochMilli();
+			saved.away.add(cut);
+		}
+
 		delveStarts.keySet().stream().sorted()
 			.forEach(level -> saved.starts.put(level, delveStarts.get(level).toEpochMilli()));
 		combatByDelve.forEach((level, totals) -> saved.combat.put(level, totals.copy()));

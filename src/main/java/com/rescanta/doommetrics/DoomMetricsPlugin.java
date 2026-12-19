@@ -846,6 +846,8 @@ public class DoomMetricsPlugin extends Plugin
 		}
 
 		savedProfile = profile;
+		lastRun = null;
+		lastRunCleared = false;
 		savedLast = null;
 		savedBest = null;
 		savedBestRecord = null;
@@ -887,13 +889,17 @@ public class DoomMetricsPlugin extends Plugin
 
 		SavedRun saved = ended.save();
 		savedRunStore.save(profile, saved);
-		savedLast = ended;
 
-		if (Objects.equals(profile, savedProfile) && SavedRunStore.canBeBest(saved)
-			&& SavedRunStore.better(savedBestRecord, saved) == saved)
+		if (Objects.equals(profile, savedProfile))
 		{
-			savedBest = ended;
-			savedBestRecord = saved;
+			savedLast = ended;
+
+			if (SavedRunStore.canBeBest(saved)
+				&& SavedRunStore.better(savedBestRecord, saved) == saved)
+			{
+				savedBest = ended;
+				savedBestRecord = saved;
+			}
 		}
 	}
 
