@@ -55,7 +55,7 @@ tasks.register('run', JavaExec) {
 	classpath = sourceSets.test.runtimeClasspath
 	mainClass = pluginMainClass
 
-	jvmArgs "-ea"
+	jvmArgs "-ea", "-da:net.runelite.client.plugins.gpu.ModelUploader"
 	args "--developer-mode", "--debug"
 }
 

@@ -638,6 +638,126 @@ class DelveRun
 		return Collections.unmodifiableList(splits);
 	}
 
+	/** What an ended run keeps on disk - see {@link #restore}. */
+	SavedRun save()
+	{
+		SavedRun saved = new SavedRun();
+		saved.started = startedAt.toEpochMilli();
+		saved.ended = endedAt == null ? lastClearedAt.toEpochMilli() : endedAt.toEpochMilli();
+		saved.end = endReason;
+		saved.diedOn = diedOnLevel;
+		saved.partial = partial;
+
+		for (Split split : splits)
+		{
+			SavedRun.Clear clear = new SavedRun.Clear();
+			clear.level = split.level;
+			clear.at = split.completedAt.toEpochMilli();
+			clear.segment = split.segment.toMillis();
+			clear.fight = split.fight == null ? null : split.fight.toMillis();
+			clear.timed = split.timed;
+			saved.clears.add(clear);
+		}
+
+		for (Afk away : afk)
+		{
+			SavedRun.Away cut = new SavedRun.Away();
+			cut.from = away.from.toEpochMilli();
+			cut.to = away.to.toEpochMilli();
+			saved.away.add(cut);
+		}
+
+		// Left during a wait long enough to be time away, with no boss spawn to close it.
+		Instant trailing = endedAt == null ? null : afkFrom(endedAt);
+
+		if (trailing != null)
+		{
+			SavedRun.Away cut = new SavedRun.Away();
+			cut.from = trailing.toEpochMilli();
+			cut.to = endedAt.toEpochMilli();
+			saved.away.add(cut);
+		}
+
+		delveStarts.keySet().stream().sorted()
+			.forEach(level -> saved.starts.put(level, delveStarts.get(level).toEpochMilli()));
+		combatByDelve.forEach((level, totals) -> saved.combat.put(level, totals.copy()));
+		return saved;
+	}
+
+	/**
+	 * An ended run back from disk, for the detail window: it can be read like any other ended run,
+	 * but is never carried on.
+	 *
+	 * @return the run, or null if the record is not one {@link SavedRun#isUsable}
+	 */
+	static DelveRun restore(SavedRun saved)
+	{
+		if (saved == null || !saved.isUsable())
+		{
+			return null;
+		}
+
+		Instant started = Instant.ofEpochMilli(saved.started);
+		DelveRun run = new DelveRun(started, 1, saved.partial);
+
+		for (SavedRun.Clear clear : saved.clears)
+		{
+			run.splits.add(new Split(clear.level, Instant.ofEpochMilli(clear.at),
+				Duration.ofMillis(clear.segment),
+				clear.fight == null ? null : Duration.ofMillis(clear.fight), clear.timed));
+		}
+
+		if (saved.away != null)
+		{
+			for (SavedRun.Away away : saved.away)
+			{
+				if (away != null && away.to > away.from)
+				{
+					run.afk.add(new Afk(Instant.ofEpochMilli(away.from), Instant.ofEpochMilli(away.to)));
+				}
+			}
+		}
+
+		if (saved.starts != null)
+		{
+			saved.starts.forEach((level, at) ->
+			{
+				if (level != null && at != null)
+				{
+					run.delveStarts.put(level, Instant.ofEpochMilli(at));
+				}
+			});
+		}
+
+		if (saved.combat != null)
+		{
+			saved.combat.forEach((level, totals) ->
+			{
+				if (level == null || totals == null)
+				{
+					return;
+				}
+
+				CombatTotals kept = totals.copy();
+
+				if (!kept.isEmpty())
+				{
+					run.combatByDelve.put(level, kept);
+					run.combat.addAll(kept);
+				}
+			});
+		}
+
+		Split last = run.splits.get(run.splits.size() - 1);
+		run.lastClearedAt = last.completedAt;
+		run.segmentStart = last.completedAt;
+		run.bossGoneAt = null;
+		run.betweenDelves = true;
+		run.currentLevel = last.level + 1;
+		run.end(saved.end, Instant.ofEpochMilli(saved.ended), saved.diedOn);
+		return run;
+	}
+
 	/** A delve on the detail window's timeline, cleared while watched or not. */
 	static final class DelveTime
 	{

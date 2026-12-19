@@ -115,52 +115,25 @@ public class MilestoneTableTest
 	}
 
 	@Test
-	public void theReachRateIsClearsCountedOverRunsStarted()
+	public void theSummaryIsTheMilestonesRow()
 	{
 		MilestoneTable table = new MilestoneTable();
-
-		for (int i = 0; i < 4; i++)
-		{
-			table.runStarted();
-		}
-
 		table.record(100, 60_000);
 		table.record(100, 62_000);
 		table.record(100, 64_000);
 
 		ResetSummary summary = table.summary(100, 2);
-		assertEquals(4, summary.runs);
-		assertEquals(3, summary.reached);
-		assertEquals(0.75, summary.reachRate(), 1e-9);
+		assertEquals(3, summary.clears);
 		assertEquals(62_000, summary.averageTicks);
 		assertEquals(60_000, summary.bestTicks);
+		assertEquals(3, summary.recentCount);
+		assertEquals(62_000, summary.recentTicks);
 		assertEquals(2, summary.sessionResets);
 	}
 
-	/** Walking into delve 1 and straight back out is no attempt at the target. */
+	/** Clears from before the averages were kept count as runs, and their best stays. */
 	@Test
-	public void anAbandonedRunIsTakenBackOffTheCount()
-	{
-		MilestoneTable table = new MilestoneTable();
-		table.runStarted();
-		table.runStarted();
-		table.runAbandoned();
-		table.record(100, 60_000);
-
-		assertEquals(1, table.summary(100, 0).runs);
-		assertEquals(1.0, table.summary(100, 0).reachRate(), 1e-9);
-
-		table.runAbandoned();
-		table.runAbandoned();
-		assertEquals("never below none", 0, table.summary(100, 0).runs);
-	}
-
-	/**
-	 * Kill counts from before the reset counters began are kept but not set against runs, which
-	 * those counters never saw.
-	 */
-	@Test
-	public void clearsFromBeforeTheCountersDoNotInflateTheReachRate()
+	public void anOldRowKeepsItsKillCountAndBest()
 	{
 		MilestoneTable.Saved old = new MilestoneTable.Saved();
 		MilestoneTable.Row row = new MilestoneTable.Row();
@@ -171,64 +144,83 @@ public class MilestoneTableTest
 
 		MilestoneTable table = new MilestoneTable();
 		table.replaceAll(old);
-		table.runStarted();
 		table.record(100, 61_000);
 
 		ResetSummary summary = table.summary(100, 0);
-		assertEquals(501, table.getRows().get(100).kc);
-		assertEquals(1, summary.reached);
-		assertEquals(1.0, summary.reachRate(), 1e-9);
+		assertEquals(501, summary.clears);
 		assertEquals(61_000, summary.averageTicks);
 		assertEquals(55_000, summary.bestTicks);
+		assertEquals(1, summary.recentCount);
 	}
 
 	/**
 	 * A joined run's clear counts like any other, and can set a best, but its time is an upper
-	 * bound, so it stays out of the average.
+	 * bound, so it stays out of the averages.
 	 */
 	@Test
-	public void aJoinedRunCountsTowardsTheCardButNotTheAverage()
+	public void aJoinedRunCountsTowardsTheCardButNotTheAverages()
 	{
 		MilestoneTable table = new MilestoneTable();
 		table.record(100, 70_000, true);
 		table.record(100, 65_000, false);
 
 		ResetSummary summary = table.summary(100, 0);
-		assertEquals(2, table.getRows().get(100).kc);
+		assertEquals(2, summary.clears);
 		assertEquals(65_000, summary.bestTicks);
-		assertEquals(2, summary.reached);
 		assertEquals(70_000, summary.averageTicks);
+		assertEquals(1, summary.recentCount);
+		assertEquals(70_000, summary.recentTicks);
 	}
 
 	@Test
-	public void theRecentAverageKeepsTheLatestTenAndStartsOverForANewTarget()
+	public void theRecentAverageKeepsTheLatestTen()
 	{
 		MilestoneTable table = new MilestoneTable();
 
 		for (int i = 1; i <= 12; i++)
 		{
-			table.recordRecent(100, i * 1_000);
+			table.record(100, i * 1_000);
 		}
 
 		ResetSummary summary = table.summary(100, 0);
 		assertEquals(MilestoneTable.RECENT, summary.recentCount);
 		// 3,000 to 12,000.
 		assertEquals(7_500, summary.recentTicks);
+	}
 
-		assertEquals("another target has no recent times", 0, table.summary(50, 0).recentCount);
+	/**
+	 * A run to delve 100 clears delve 50 on the way: that time is delve 50's as much as a run that
+	 * stopped there, and each milestone keeps its own latest times.
+	 */
+	@Test
+	public void aDeeperRunCountsTowardsEveryMilestoneItCleared()
+	{
+		MilestoneTable table = new MilestoneTable();
+		table.record(50, 4_000);
+		table.record(100, 9_000);
+		table.record(50, 5_000);
 
-		table.recordRecent(50, 4_000);
-		assertEquals(1, table.summary(50, 0).recentCount);
-		assertEquals("the old target's list is gone", 0, table.summary(100, 0).recentCount);
+		ResetSummary fifty = table.summary(50, 0);
+		assertEquals(2, fifty.clears);
+		assertEquals(2, fifty.recentCount);
+		assertEquals(4_500, fifty.recentTicks);
+
+		ResetSummary hundred = table.summary(100, 0);
+		assertEquals(1, hundred.recentCount);
+		assertEquals(9_000, hundred.recentTicks);
 	}
 
 	@Test
-	public void nothingCountedHasNoReachRate()
+	public void aMilestoneNeverClearedIsEmpty()
 	{
-		assertEquals(-1, new MilestoneTable().summary(100, 0).reachRate(), 1e-9);
+		MilestoneTable table = new MilestoneTable();
+		assertTrue(table.summary(100, 0).isEmpty());
+
+		table.seedReached(100);
+		assertTrue("a seeded row has no clear", table.summary(100, 0).isEmpty());
 	}
 
-		private static List<Integer> rows(int from, int to)
+	private static List<Integer> rows(int from, int to)
 	{
 		List<Integer> expected = new ArrayList<>();
 

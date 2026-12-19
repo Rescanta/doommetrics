@@ -56,17 +56,6 @@ public class MilestoneStoreTest
 		assertEquals(17_200, restored.getRows().get(170).pbTicks);
 	}
 
-	/** The trip counted last is stored as its number; nothing, or anything else, is no trip. */
-	@Test
-	public void theCountedTripReadsBackOrReadsAsNone()
-	{
-		assertEquals(12_798, MilestoneStore.decodeTrip("12798"));
-		assertEquals(-1, MilestoneStore.decodeTrip(null));
-		assertEquals(-1, MilestoneStore.decodeTrip(""));
-		assertEquals(-1, MilestoneStore.decodeTrip("soon"));
-		assertEquals(-1, MilestoneStore.decodeTrip("-7"));
-	}
-
 	@Test
 	public void nothingStoredReadsAsNothing()
 	{
@@ -91,35 +80,53 @@ public class MilestoneStoreTest
 	}
 
 	@Test
-	public void theResetCountersSurviveTheRoundTrip()
+	public void theAveragesAndRecentTimesSurviveTheRoundTrip()
 	{
 		MilestoneTable table = new MilestoneTable();
-		table.runStarted();
-		table.runStarted();
 		table.record(100, 61_000);
-		table.recordRecent(100, 61_000);
+		table.record(100, 63_000);
+		table.record(50, 30_000);
 
 		MilestoneTable restored = new MilestoneTable();
 		restored.replaceAll(store.decode(store.encode(table)));
 
 		ResetSummary summary = restored.summary(100, 0);
-		assertEquals(2, summary.runs);
-		assertEquals(1, summary.reached);
-		assertEquals(61_000, summary.averageTicks);
-		assertEquals(1, summary.recentCount);
-		assertEquals(61_000, summary.recentTicks);
+		assertEquals(2, summary.clears);
+		assertEquals(62_000, summary.averageTicks);
+		assertEquals(2, summary.recentCount);
+		assertEquals(62_000, summary.recentTicks);
+		assertEquals(30_000, restored.summary(50, 0).recentTicks);
 	}
 
-	/** A value written before the reset counters existed reads back with them at zero. */
+	/**
+	 * A value written before the recent times moved onto the rows reads back with its rows whole,
+	 * the old run count and single recent list ignored.
+	 */
 	@Test
-	public void aTableFromBeforeTheResetCountersStillReads()
+	public void aTableFromBeforeRecentTimesPerRowStillReads()
 	{
 		MilestoneTable restored = new MilestoneTable();
-		restored.replaceAll(store.decode("{\"rows\":{\"10\":{\"kc\":7,\"pbTicks\":900}}}"));
+		restored.replaceAll(store.decode("{\"rows\":{\"10\":{\"kc\":7,\"pbTicks\":900,"
+			+ "\"counted\":3,\"timed\":2,\"sumTicks\":2000}},\"runs\":40,"
+			+ "\"recentTarget\":10,\"recent\":[1000]}"));
 
 		assertEquals(7, restored.getRows().get(10).kc);
 		assertEquals(900, restored.getRows().get(10).pbTicks);
-		assertEquals(0, restored.getRows().get(10).counted);
-		assertEquals(0, restored.summary(10, 0).runs);
+		assertEquals(1_000, restored.summary(10, 0).averageTicks);
+		assertEquals(0, restored.summary(10, 0).recentCount);
+	}
+
+	/** Stored recent times past the cap, or not usable, are trimmed on reading. */
+	@Test
+	public void storedRecentTimesAreCleanedOnReading()
+	{
+		MilestoneTable restored = new MilestoneTable();
+		restored.replaceAll(store.decode("{\"rows\":{\"10\":{\"kc\":12,"
+			+ "\"recent\":[1,2,3,4,5,6,7,8,9,10,11,null,0,-4,12]}}}"));
+
+		ResetSummary summary = restored.summary(10, 0);
+		assertEquals(MilestoneTable.RECENT, summary.recentCount);
+		// 3 to 12.
+		assertEquals(7, summary.recentTicks);
 	}
 }
