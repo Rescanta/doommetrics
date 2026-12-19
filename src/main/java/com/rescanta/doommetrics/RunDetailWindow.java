@@ -63,12 +63,6 @@ class RunDetailWindow extends JFrame
 	/** How far a notch of the wheel scrolls the sidebar. */
 	private static final int SCROLL_UNIT = 16;
 
-	/**
-	 * How soon after the window lost focus a sidebar button still counts as the click that took it:
-	 * the press moves focus to RuneLite before the button fires on the release.
-	 */
-	private static final long FOCUS_TAKEN_BY_CLICK_NANOS = 1_000_000_000L;
-
 	private final DelveChart chart = new DelveChart();
 	private final RunLegendPanel legend = new RunLegendPanel();
 
@@ -106,9 +100,6 @@ class RunDetailWindow extends JFrame
 
 	private View shown = View.LAST;
 
-	/** When the window last lost focus, from {@link System#nanoTime()}; 0 for never. */
-	private long deactivatedAt;
-
 	/** The rows under the two figures, built once and retexted - see {@link #setLive}. */
 	private final JLabel[] rowCaptions = new JLabel[DoomMetricsPanel.Live.ROWS];
 	private final JLabel[] rowValues = new JLabel[DoomMetricsPanel.Live.ROWS];
@@ -139,12 +130,6 @@ class RunDetailWindow extends JFrame
 			public void windowClosed(WindowEvent event)
 			{
 				onClose.run();
-			}
-
-			@Override
-			public void windowDeactivated(WindowEvent event)
-			{
-				deactivatedAt = System.nanoTime();
 			}
 		});
 
@@ -182,24 +167,27 @@ class RunDetailWindow extends JFrame
 		{
 			setLocationRelativeTo(anchor);
 			setVisible(true);
-		}
-		else if (getState() == NORMAL && lostFocusToThisClick())
-		{
-			// It was in front until the click on the sidebar; taking focus back would only make
-			// the title bar blink.
 			return;
 		}
 
-		// An already-visible window can still be buried, and clicking the button again should
-		// mean "show me this" either way.
-		setState(NORMAL);
-		toFront();
-		requestFocus();
-	}
+		if (getState() == ICONIFIED)
+		{
+			setExtendedState(getExtendedState() & ~ICONIFIED);
+			toFront();
+			requestFocus();
+			return;
+		}
 
-	private boolean lostFocusToThisClick()
-	{
-		return deactivatedAt != 0 && System.nanoTime() - deactivatedAt < FOCUS_TAKEN_BY_CLICK_NANOS;
+		// Raise the window if it is buried without pulling focus back off RuneLite.
+		setAutoRequestFocus(false);
+		try
+		{
+			toFront();
+		}
+		finally
+		{
+			setAutoRequestFocus(true);
+		}
 	}
 
 	/** @param endedAt when the run ended, or null while it is going or there is none */
