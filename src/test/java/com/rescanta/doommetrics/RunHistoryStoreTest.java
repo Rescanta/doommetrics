@@ -9,13 +9,17 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 /**
- * The file format is what has to survive a plugin update, so it is pinned here. Only
- * {@link RunHistoryStore#encode} and {@link RunHistoryStore#decode} are exercised - neither touches
- * the executor or the config manager, so the store can be built without either.
+ * The file format is what has to survive a plugin update, so it is pinned here. Writing a line
+ * needs neither the executor nor the config manager, so the store can be built without either.
  */
 public class RunHistoryStoreTest
 {
 	private final RunHistoryStore store = new RunHistoryStore(new Gson(), null, null);
+
+	private static RunRecord read(String line)
+	{
+		return new Gson().fromJson(line, RunRecord.class);
+	}
 
 	private static RunRecord record(int delve, EndReason end)
 	{
@@ -34,7 +38,7 @@ public class RunHistoryStoreTest
 		original.diedOn = 84;
 		original.partial = true;
 
-		RunRecord restored = store.decode(store.encode(original));
+		RunRecord restored = read(store.encode(original));
 
 		assertNotNull(restored);
 		assertEquals(RunRecord.VERSION, restored.v);
@@ -50,7 +54,7 @@ public class RunHistoryStoreTest
 	@Test
 	public void aRecordWithTheRetiredLootFieldStillReads()
 	{
-		RunRecord restored = store.decode(
+		RunRecord restored = read(
 			"{\"v\":1,\"at\":1756339200,\"delve\":30,\"loot\":[\"Eye of ayak\"]}");
 
 		assertNotNull(restored);
@@ -63,7 +67,7 @@ public class RunHistoryStoreTest
 		RunRecord original = record(40, EndReason.ABANDONED);
 		original.incomplete = true;
 
-		RunRecord restored = store.decode(store.encode(original));
+		RunRecord restored = read(store.encode(original));
 
 		assertNotNull(restored);
 		assertEquals(EndReason.ABANDONED, restored.end);
@@ -78,7 +82,7 @@ public class RunHistoryStoreTest
 		original.combat.add(CombatMetric.BLOOD_BARRAGE_HEAL, 412);
 		original.combat.add(CombatMetric.ZCB_DAMAGE, 1804);
 
-		RunRecord restored = store.decode(store.encode(original));
+		RunRecord restored = read(store.encode(original));
 
 		assertNotNull(restored);
 		assertNotNull(restored.combat);
@@ -98,7 +102,7 @@ public class RunHistoryStoreTest
 	@Test
 	public void aRunFromBeforeCombatWasTrackedStillReads()
 	{
-		RunRecord restored = store.decode(
+		RunRecord restored = read(
 			"{\"v\":1,\"at\":1756339200,\"delve\":42,\"ticks\":4210,\"end\":\"FINISHED\"}");
 
 		assertNotNull(restored);
@@ -113,27 +117,6 @@ public class RunHistoryStoreTest
 		assertFalse(store.encode(record(40, EndReason.FINISHED)).contains("\n"));
 	}
 
-	/** A run that cleared nothing still happened, and the chart is entitled to show it. */
-	@Test
-	public void aRunThatClearedNothingIsKept()
-	{
-		RunRecord restored = store.decode(store.encode(record(0, EndReason.FINISHED)));
-
-		assertNotNull(restored);
-		assertEquals(0, restored.delve);
-	}
-
-	@Test
-	public void unreadableLinesAreDropped()
-	{
-		assertNull(store.decode(null));
-		assertNull(store.decode(""));
-		assertNull(store.decode("   "));
-		assertNull(store.decode("{\"delve\":"));
-		assertNull(store.decode("not json at all"));
-		assertNull(store.decode("{\"delve\":-4}"));
-	}
-
 	/**
 	 * A record written before a field existed must still read, so that adding one does not throw
 	 * away everything already banked.
@@ -141,7 +124,7 @@ public class RunHistoryStoreTest
 	@Test
 	public void aRecordMissingFieldsStillReads()
 	{
-		RunRecord restored = store.decode("{\"v\":1,\"at\":1756339200,\"delve\":30}");
+		RunRecord restored = read("{\"v\":1,\"at\":1756339200,\"delve\":30}");
 
 		assertNotNull(restored);
 		assertEquals(30, restored.delve);

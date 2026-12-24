@@ -47,11 +47,11 @@ interface CombatSeries
 	/** What this line comes to in a tally - one counter's figure, or a heading's total. */
 	long amount(CombatTotals totals);
 
-	/**
-	 * What feeds this line, one per line, or nothing when the label already says - see
-	 * {@link CombatMetric#sources()} and {@link CombatMetric.Group#sources()}.
-	 */
-	List<String> sources();
+	/** What feeds this line, one per line, or nothing when the label already says. */
+	default List<String> sources()
+	{
+		return Collections.emptyList();
+	}
 
 	/** The picture drawn beside the name, or null: a weapon or spell, or a heading's skill. */
 	default BufferedImage icon(Icons icons)

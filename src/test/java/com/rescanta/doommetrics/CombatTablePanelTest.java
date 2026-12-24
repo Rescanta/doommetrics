@@ -5,9 +5,7 @@ import java.util.EnumSet;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 public class CombatTablePanelTest
@@ -28,16 +26,14 @@ public class CombatTablePanelTest
 	public void foldingAHeadingTakesDownOnlyItsRows()
 	{
 		table.setFoldListener(told::set);
-		table.toggle(CombatMetric.Group.DAMAGE);
+		table.toggleFold(CombatMetric.Group.DAMAGE);
 
-		assertTrue(table.isFolded(CombatMetric.Group.DAMAGE));
 		assertEquals("the four damage counters are folded away",
 			CombatMetric.Group.values().length + CombatMetric.DISPLAYED.size() - 4,
 			table.getComponentCount());
 		assertEquals(EnumSet.of(CombatMetric.Group.DAMAGE), told.get());
 
-		table.toggle(CombatMetric.Group.DAMAGE);
-		assertFalse(table.isFolded(CombatMetric.Group.DAMAGE));
+		table.toggleFold(CombatMetric.Group.DAMAGE);
 		assertEquals(Collections.emptySet(), told.get());
 	}
 

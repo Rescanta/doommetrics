@@ -54,13 +54,6 @@ class MilestoneTracker
 		this.onChanged = onChanged;
 	}
 
-	void reset()
-	{
-		milestones.replaceAll(null);
-		improvedThisSession.clear();
-		sessionClears.clear();
-	}
-
 	void forgetSession()
 	{
 		improvedThisSession.clear();

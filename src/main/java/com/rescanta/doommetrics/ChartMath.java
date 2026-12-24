@@ -1,6 +1,5 @@
 package com.rescanta.doommetrics;
 
-import java.util.Arrays;
 
 /** The arithmetic behind {@link DelveChart}'s axes, averaging and drop lane. */
 final class ChartMath
@@ -100,43 +99,5 @@ final class ChartMath
 		}
 
 		return out;
-	}
-
-	/**
-	 * The lowest lane row each icon fits in without overlap, or the last row when none has room.
-	 */
-	static int[] stackRows(int[] lefts, int spacing, int maxRows)
-	{
-		Integer[] order = new Integer[lefts.length];
-
-		for (int i = 0; i < order.length; i++)
-		{
-			order[i] = i;
-		}
-
-		Arrays.sort(order, (a, b) -> Integer.compare(lefts[a], lefts[b]));
-
-		int[] rows = new int[lefts.length];
-		int[] free = new int[maxRows];
-		Arrays.fill(free, Integer.MIN_VALUE);
-
-		for (int i : order)
-		{
-			int row = maxRows - 1;
-
-			for (int r = 0; r < maxRows; r++)
-			{
-				if (lefts[i] >= free[r])
-				{
-					row = r;
-					break;
-				}
-			}
-
-			rows[i] = row;
-			free[row] = lefts[i] + spacing;
-		}
-
-		return rows;
 	}
 }

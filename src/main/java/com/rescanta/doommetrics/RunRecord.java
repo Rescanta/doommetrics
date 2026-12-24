@@ -1,5 +1,6 @@
 package com.rescanta.doommetrics;
 
+import java.time.Instant;
 
 /**
  * One run as written to the history file. The field names are the file format; {@link #v}
@@ -38,4 +39,25 @@ class RunRecord
 
 	/** What this run's gear and spellbook gave back, or null when nothing was attributed. */
 	CombatTotals combat;
+
+	static RunRecord of(DelveRun run, Instant endedAt, EndReason reason, int diedOnLevel)
+	{
+		RunRecord record = new RunRecord();
+		record.at = endedAt.getEpochSecond();
+		record.delve = run.lastLevel();
+		record.ticks = run.isPartial() ? 0 : DoomFormat.toTicks(run.clearedElapsed());
+		record.end = reason;
+		record.diedOn = Math.max(0, diedOnLevel);
+		record.partial = run.isPartial();
+		record.combat = run.getCombat().isEmpty() ? null : run.getCombat().copy();
+		return record;
+	}
+
+	/** A run the plugin stopped watching, ending now as far as the history can tell. */
+	static RunRecord incomplete(DelveRun run)
+	{
+		RunRecord record = of(run, Instant.now(), EndReason.ABANDONED, -1);
+		record.incomplete = true;
+		return record;
+	}
 }

@@ -15,7 +15,6 @@ class Meter extends JComponent
 {
 	private final int height;
 	private Color color;
-	private Color track = PanelStyle.TRACK;
 
 	/** From 0 to 1. */
 	private double fill;
@@ -44,13 +43,6 @@ class Meter extends JComponent
 		repaint();
 	}
 
-	/** @param track the colour of the unfilled part, or null to leave it undrawn */
-	void setTrack(Color track)
-	{
-		this.track = track;
-		repaint();
-	}
-
 	@Override
 	public Dimension getPreferredSize()
 	{
@@ -66,11 +58,8 @@ class Meter extends JComponent
 		int width = getWidth();
 		int y = (getHeight() - height) / 2;
 
-		if (track != null)
-		{
-			graphics.setColor(track);
-			graphics.fillRoundRect(0, y, width, height, height, height);
-		}
+		graphics.setColor(PanelStyle.TRACK);
+		graphics.fillRoundRect(0, y, width, height, height, height);
 
 		// A sliver still shows as a dot, so a small figure is not read as nothing.
 		int filled = fill <= 0 ? 0 : Math.max(height, (int) Math.round(width * fill));

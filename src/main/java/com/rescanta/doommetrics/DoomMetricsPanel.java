@@ -219,15 +219,7 @@ class DoomMetricsPanel extends PluginPanel
 
 	private final JLabel idleLabel = PanelStyle.caption("No run in progress", SwingConstants.LEFT);
 
-	private final JLabel[] heroCaptions = {
-		PanelStyle.caption("Delve", SwingConstants.LEFT),
-		PanelStyle.caption("Time", SwingConstants.RIGHT),
-	};
-
-	private final JLabel[] heroValues = {
-		PanelStyle.hero("-", SwingConstants.LEFT),
-		PanelStyle.hero("-", SwingConstants.RIGHT),
-	};
+	private final RunHeader header = new RunHeader(PanelStyle.GRID * 2, SwingConstants.RIGHT);
 
 	/** The target row, drawn as a meter rather than a tile. */
 	private final TargetProgress target = new TargetProgress(5);
@@ -333,34 +325,14 @@ class DoomMetricsPanel extends PluginPanel
 	{
 		runLower.removeAll();
 		status.show(live);
+		header.show(live);
 
 		if (live == null)
 		{
-			for (int i = 0; i < Live.HERO_ROWS; i++)
-			{
-				heroValues[i].setText("-");
-				heroValues[i].setForeground(DoomColors.DIMMED);
-			}
-
-			heroCaptions[0].setText("Delve");
-			heroCaptions[1].setText("Time");
 			runLower.add(idleLabel);
 		}
 		else
 		{
-			for (int i = 0; i < Live.HERO_ROWS; i++)
-			{
-				heroCaptions[i].setText(live.labels[i]);
-				heroValues[i].setText(live.values[i]);
-			}
-
-			// A death is the one outcome the panel colours, and a stopped clock is dimmed so a
-			// run walked out of ten minutes ago is not read as one still going.
-			heroValues[0].setForeground(live.died
-				? ColorScheme.PROGRESS_ERROR_COLOR
-				: DoomColors.PLAIN);
-			heroValues[1].setForeground(live.finished ? DoomColors.DIMMED : DoomColors.PLAIN);
-
 			if (live.labels[Live.TARGET_ROW] != null)
 			{
 				target.show(live);
@@ -611,19 +583,6 @@ class DoomMetricsPanel extends PluginPanel
 	/** The delve and the clock large, the target's meter, then the rest as tiles. */
 	private JPanel runCard()
 	{
-		JPanel hero = new JPanel(new GridLayout(1, 2, PanelStyle.GRID * 2, 0));
-		hero.setOpaque(false);
-
-		// The clock is right-aligned so its digits stay put as it grows.
-		for (int i = 0; i < Live.HERO_ROWS; i++)
-		{
-			JPanel cell = new JPanel(new BorderLayout());
-			cell.setOpaque(false);
-			cell.add(heroCaptions[i], BorderLayout.NORTH);
-			cell.add(heroValues[i], BorderLayout.CENTER);
-			hero.add(cell);
-		}
-
 		for (int i = Live.HERO_ROWS; i < Live.ROWS; i++)
 		{
 			tileCaptions[i] = PanelStyle.caption("", SwingConstants.LEFT);
@@ -635,7 +594,7 @@ class DoomMetricsPanel extends PluginPanel
 
 		JPanel card = new JPanel(new BorderLayout(0, PanelStyle.GRID * 2));
 		card.setOpaque(false);
-		card.add(hero, BorderLayout.NORTH);
+		card.add(header, BorderLayout.NORTH);
 		card.add(runLower, BorderLayout.CENTER);
 		return card;
 	}

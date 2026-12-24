@@ -3,8 +3,6 @@ package com.rescanta.doommetrics;
 import java.awt.Color;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Collections;
-import java.util.List;
 import java.util.function.ToLongFunction;
 
 /**
@@ -207,17 +205,8 @@ public enum InfoBoxFigure
 			}
 
 			default:
-			{
-				String tooltip = heading() + "</br>" + DoomFormat.count(amount(run)) + " "
+				return heading() + "</br>" + DoomFormat.count(amount(run)) + " "
 					+ unit().description();
-
-				// A catch-all's label does not say what it catches, and the square has no label.
-				List<String> sources = metric == null ? Collections.emptyList() : metric.sources();
-
-				return sources.isEmpty()
-					? tooltip
-					: tooltip + "</br>Counted from:</br>" + String.join("</br>", sources);
-			}
 		}
 	}
 

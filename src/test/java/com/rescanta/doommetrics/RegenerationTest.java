@@ -3,158 +3,89 @@ package com.rescanta.doommetrics;
 import static org.junit.Assert.assertEquals;
 import org.junit.Test;
 
-/**
- * The figures here are the ones a real trip produced: potion drips of one prayer point on an exact
- * twelve-tick grid, hitpoints coming back one at a time on an exact hundred-tick one, Eldritch
- * restores of five to twenty-five and godsword heals of eighteen to twenty-five landing off both.
- * The natural level is ninety-nine throughout, which is where a drip stops and the gear carries on.
- */
+/** The points that come back on their own: one at a time, up to 99, on an exact cadence. */
 public class RegenerationTest
 {
-	private static final int NATURAL = 99;
-
 	/** The prayer regeneration potion's cadence. */
-	private static final int POTION = 12;
-
-	/** The standard hitpoints cadence, a point a minute. */
-	private static final int NATURALLY = 100;
-
-	/** Nothing dripping at all - no dose in effect. */
-	private static final int NONE = 0;
+	private static final int PERIOD = 12;
 
 	private final Regeneration regeneration = new Regeneration();
 
-	@Test
-	public void aDripInTheOpenIsNotCounted()
+	private int left(int from, int to, int period, int known, int tick, boolean spare)
 	{
-		assertEquals(0, regeneration.without(70, 71, NATURAL, 100, POTION, true));
+		FightTick.Rise rise = new FightTick.Rise();
+		rise.from = from;
+		rise.to = to;
+		rise.level = 99;
+		rise.period = period;
+		rise.known = known;
+		return regeneration.without(rise, tick, spare);
+	}
+
+	/** A point with nothing else to explain it lays the grid at 100. */
+	private void drip()
+	{
+		assertEquals(0, left(70, 71, PERIOD, 0, 100, true));
 	}
 
 	@Test
-	public void aLonePointWithNothingDrippingIsCounted()
+	public void noRiseGivesNothing()
 	{
-		assertEquals(1, regeneration.without(70, 71, NATURAL, 100, NONE, true));
-	}
-
-	/**
-	 * The case no filter on the size alone can catch: the drip lands on the tick a restore does and
-	 * the game reports one number. The grid says a point of it was the potion's.
-	 */
-	@Test
-	public void aRestoreSharingADripsTickIsCountedAPointShort()
-	{
-		regeneration.without(70, 71, NATURAL, 100, POTION, true);
-
-		assertEquals(18, regeneration.without(71, 90, NATURAL, 112, POTION, false));
+		assertEquals(0, regeneration.without(null, 100, true));
 	}
 
 	@Test
-	public void aRestoreBetweenTwoDripsIsCountedWhole()
+	public void aRestoreOnADripsTickIsCountedAPointShort()
 	{
-		regeneration.without(70, 71, NATURAL, 100, POTION, true);
-
-		assertEquals(18, regeneration.without(71, 89, NATURAL, 105, POTION, false));
-	}
-
-	/**
-	 * A drip that fell inside a window is still a drip. This is the one that was being credited to
-	 * the staff: a point of potion two ticks after a spec, on the grid the drips before it laid.
-	 */
-	@Test
-	public void aDripInsideAWindowIsCaughtByTheGrid()
-	{
-		regeneration.without(70, 71, NATURAL, 100, POTION, true);
-
-		assertEquals(0, regeneration.without(71, 72, NATURAL, 112, POTION, false));
-	}
-
-	/**
-	 * The potion stops at the level the player trained and the staff does not, so a rise that began
-	 * there has no drip in it however neatly it lands on the grid.
-	 */
-	@Test
-	public void aRiseFromAboveTheNaturalLevelIsAllTheGears()
-	{
-		regeneration.without(70, 71, NATURAL, 100, POTION, true);
-
-		assertEquals(1, regeneration.without(119, 120, NATURAL, 112, POTION, false));
-		assertEquals(1, regeneration.without(99, 100, NATURAL, 124, POTION, false));
-	}
-
-	/** The last point a drip can reach is still the drip's. */
-	@Test
-	public void thePointOntoTheNaturalLevelIsTheDrips()
-	{
-		assertEquals(0, regeneration.without(98, 99, NATURAL, 100, POTION, true));
-	}
-
-	/** A rise through the natural level is a point of each, and the gear is credited with its one. */
-	@Test
-	public void aRiseThroughTheNaturalLevelIsSharedWithTheGear()
-	{
-		regeneration.without(70, 71, NATURAL, 100, POTION, true);
-
-		assertEquals(1, regeneration.without(98, 100, NATURAL, 112, POTION, false));
-	}
-
-	/**
-	 * A single hitpoint can be a blood barrage on a small hit, so one that a window could explain
-	 * must not lay the grid - a grid laid on a real heal docks points off real heals for as long as
-	 * it stands. Only a point that fell in the open lays it.
-	 */
-	@Test
-	public void aPointAWindowCouldExplainDoesNotLayTheGrid()
-	{
-		assertEquals(1, regeneration.without(80, 81, NATURAL, 100, NATURALLY, false));
-
-		// If the point above had laid the grid, this heal a hundred ticks later would be docked.
-		assertEquals(20, regeneration.without(81, 101, NATURAL, 200, NATURALLY, false));
-	}
-
-	/** Hitpoints come back a point a minute, and the run of a fight does not shift the grid. */
-	@Test
-	public void hitpointsThatCameBackOnTheirOwnAreNotCounted()
-	{
-		assertEquals(0, regeneration.without(80, 81, NATURAL, 4225, NATURALLY, true));
-
-		assertEquals(20, regeneration.without(81, 101, NATURAL, 4281, NATURALLY, false));
-		assertEquals(0, regeneration.without(81, 82, NATURAL, 4625, NATURALLY, true));
-		assertEquals(25, regeneration.without(70, 95, NATURAL, 4720, NATURALLY, false));
-		assertEquals(0, regeneration.without(95, 96, NATURAL, 4725, NATURALLY, true));
-	}
-
-	/** Rapid Heal, a cape or a bracelet only change how often it drips, not what is done about it. */
-	@Test
-	public void aFasterCadenceIsTheSameRule()
-	{
-		regeneration.without(80, 81, NATURAL, 100, 25, true);
-
-		assertEquals(19, regeneration.without(81, 101, NATURAL, 125, 25, false));
-		assertEquals(20, regeneration.without(81, 101, NATURAL, 140, 25, false));
-	}
-
-	/** A grid laid before a login is against a tick counter that no longer runs, so it is dropped. */
-	@Test
-	public void aTickCounterThatWentBackwardsForgetsTheGrid()
-	{
-		regeneration.without(70, 71, NATURAL, 100, POTION, true);
-
-		assertEquals(19, regeneration.without(71, 90, NATURAL, 40, POTION, false));
-		assertEquals(19, regeneration.without(71, 90, NATURAL, 52, POTION, false));
+		drip();
+		assertEquals(18, left(71, 90, PERIOD, 0, 112, false));
+		assertEquals(0, left(71, 72, PERIOD, 0, 124, false));
 	}
 
 	@Test
-	public void aGridThatWasNeverLaidTakesNothing()
+	public void aRestoreBetweenDripsIsCountedWhole()
 	{
-		assertEquals(19, regeneration.without(71, 90, NATURAL, 112, POTION, false));
+		drip();
+		assertEquals(18, left(71, 89, PERIOD, 0, 105, false));
+	}
+
+	/** The potion stops at the trained level and gear does not. */
+	@Test
+	public void aRiseFromTheTrainedLevelHasNoDripInIt()
+	{
+		drip();
+		assertEquals(1, left(99, 100, PERIOD, 0, 112, false));
+		assertEquals(1, left(119, 120, PERIOD, 0, 112, false));
+	}
+
+	/** A single hitpoint can be a small heal, so it lays no grid when something could explain it. */
+	@Test
+	public void aPointSomethingExplainsLaysNoGrid()
+	{
+		assertEquals(1, left(80, 81, PERIOD, 0, 100, false));
+		assertEquals(20, left(81, 101, PERIOD, 0, 112, false));
 	}
 
 	@Test
-	public void resetForgetsTheGrid()
+	public void nothingDripsWithoutAPeriod()
 	{
-		regeneration.without(70, 71, NATURAL, 100, POTION, true);
-		regeneration.reset();
+		assertEquals(1, left(70, 71, 0, 0, 100, true));
+	}
 
-		assertEquals(19, regeneration.without(71, 90, NATURAL, 112, POTION, false));
+	@Test
+	public void whatFoodGaveIsTakenOut()
+	{
+		assertEquals(12, left(50, 84, PERIOD, 22, 100, false));
+
+		// More than there was room for.
+		assertEquals(0, left(90, 99, PERIOD, 22, 101, false));
+	}
+
+	/** The tick counter starts over at a login, so the grid laid before it says nothing. */
+	@Test
+	public void aGridFromBeforeALoginIsNotUsed()
+	{
+		drip();
+		assertEquals(19, left(71, 90, PERIOD, 0, 40, false));
 	}
 }

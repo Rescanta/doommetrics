@@ -350,51 +350,6 @@ enum CombatMetric implements CombatSeries
 	}
 
 	/**
-	 * The weapons whose specs feed this figure, or nothing when its label already names the one.
-	 */
-	@Override
-	public List<String> sources()
-	{
-		List<String> named = new ArrayList<>();
-		boolean anyOther = false;
-
-		for (SpecWeapon weapon : SpecWeapon.values())
-		{
-			if (!weapon.credits(this))
-			{
-				continue;
-			}
-
-			if (weapon.label() == null)
-			{
-				anyOther = true;
-			}
-			else
-			{
-				named.add(weapon.label());
-			}
-		}
-
-		if (named.size() + (anyOther ? 1 : 0) < 2)
-		{
-			return Collections.emptyList();
-		}
-
-		if (anyOther)
-		{
-			named.add("Any other spec");
-		}
-
-		// Credited straight from the hitsplat - see CombatWatcher.
-		if (this == OTHER_SPEC_DAMAGE)
-		{
-			named.add("Burns (scorching bow, burning claws)");
-		}
-
-		return named;
-	}
-
-	/**
 	 * The chart line and legend swatch colour: a validated categorical palette, one slot per drawn
 	 * counter in listing order, with no ninth slot. {@code CombatMetricTest} pins the order.
 	 */

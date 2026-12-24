@@ -399,8 +399,8 @@ public interface DoomMetricsConfig extends Config
 	@ConfigItem(
 		keyName = "debugLogging",
 		name = "Debug logging",
-		description = "Write delve changes, Doom varplayer changes and what each counter"
-			+ "<br>was credited to the client log, at debug level."
+		description = "Write delve changes, what happened on each tick of a fight and what"
+			+ "<br>each counter was credited to the client log, at debug level."
 			+ "<br>Useful when reporting a problem. Otherwise leave it off.",
 		position = 101,
 		section = advancedSection

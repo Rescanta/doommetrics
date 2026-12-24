@@ -2,26 +2,35 @@ package com.rescanta.doommetrics;
 
 import java.util.HashMap;
 import java.util.Map;
+import javax.inject.Inject;
 import net.runelite.api.Client;
 import net.runelite.api.EquipmentInventorySlot;
 import net.runelite.api.Item;
 import net.runelite.api.ItemComposition;
 import net.runelite.api.ItemContainer;
+import net.runelite.api.Skill;
 import net.runelite.api.gameval.InventoryID;
 import net.runelite.client.game.ItemEquipmentStats;
 import net.runelite.client.game.ItemManager;
 import net.runelite.client.game.ItemStats;
+import net.runelite.client.plugins.itemstats.Effect;
+import net.runelite.client.plugins.itemstats.ItemStatChangesService;
+import net.runelite.client.plugins.itemstats.StatChange;
+import net.runelite.client.plugins.itemstats.stats.Stats;
 
-/** Item lookups shared by the watchers. Client thread only. */
+/** Item lookups for the combat counters. Client thread only. */
 class GameItems
 {
 	private final Client client;
 	private final ItemManager itemManager;
+	private final ItemStatChangesService itemEffects;
 
-	GameItems(Client client, ItemManager itemManager)
+	@Inject
+	GameItems(Client client, ItemManager itemManager, ItemStatChangesService itemEffects)
 	{
 		this.client = client;
 		this.itemManager = itemManager;
+		this.itemEffects = itemEffects;
 	}
 
 	/** An item's name from the cache, or null when there is nothing to name. */
@@ -36,34 +45,24 @@ class GameItems
 		return item == null ? null : item.getName();
 	}
 
-	/**
-	 * Whether an item is drunk from the inventory (true) or eaten (false), or null when it is
-	 * neither.
-	 */
-	Boolean isDrunk(int itemId)
+	/** What eating or drinking an item gives of a skill's points, with room for all of it. */
+	int gives(int itemId, Skill skill)
 	{
-		ItemComposition item = itemId <= 0 ? null : itemManager.getItemComposition(itemId);
-		String[] actions = item == null ? null : item.getInventoryActions();
+		Effect effect = itemEffects.getItemStatChanges(itemId);
+		int gives = 0;
 
-		if (actions == null)
+		if (effect != null)
 		{
-			return null;
-		}
-
-		for (String action : actions)
-		{
-			if ("Eat".equals(action))
+			for (StatChange change : effect.calculate(client).getStatChanges())
 			{
-				return false;
-			}
-
-			if ("Drink".equals(action))
-			{
-				return true;
+				if (change.getStat() == (skill == Skill.PRAYER ? Stats.PRAYER : Stats.HITPOINTS))
+				{
+					gives += Math.max(0, change.getTheoretical());
+				}
 			}
 		}
 
-		return null;
+		return gives;
 	}
 
 	/** How many of each item the inventory holds, by id; null when it can't be read. */
@@ -109,10 +108,33 @@ class GameItems
 	/** Whether a weapon's bonuses say melee - see {@link PunishWeapon#isMelee}. */
 	boolean isMeleeWeapon(int itemId)
 	{
-		ItemStats stats = itemManager.getItemStats(itemId);
-		ItemEquipmentStats bonuses = stats == null ? null : stats.getEquipment();
+		ItemEquipmentStats bonuses = bonuses(itemId);
 
 		return bonuses != null && PunishWeapon.isMelee(bonuses.getAstab(), bonuses.getAslash(),
 			bonuses.getAcrush(), bonuses.getArange(), bonuses.getAmagic());
+	}
+
+	/** The melee strength bonus of everything worn, as the equipment screen adds it up. */
+	int strengthBonus()
+	{
+		ItemContainer worn = client.getItemContainer(InventoryID.WORN);
+		int strength = 0;
+
+		if (worn != null)
+		{
+			for (Item item : worn.getItems())
+			{
+				ItemEquipmentStats bonuses = bonuses(item.getId());
+				strength += bonuses == null ? 0 : bonuses.getStr();
+			}
+		}
+
+		return strength;
+	}
+
+	private ItemEquipmentStats bonuses(int itemId)
+	{
+		ItemStats stats = itemId <= 0 ? null : itemManager.getItemStats(itemId);
+		return stats == null ? null : stats.getEquipment();
 	}
 }

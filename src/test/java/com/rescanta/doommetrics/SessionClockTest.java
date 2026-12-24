@@ -4,9 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
 
 public class SessionClockTest
 {
@@ -24,7 +22,6 @@ public class SessionClockTest
 		clock.pause(at(5));
 		clock.resume(at(10));
 
-		assertFalse(clock.isStarted());
 		assertNull(clock.elapsed(at(20)));
 	}
 
@@ -176,12 +173,10 @@ public class SessionClockTest
 		clock.pause(at(10));
 		clock.reset();
 
-		assertFalse(clock.isStarted());
 		assertNull(clock.elapsed(at(20)));
 
 		clock.start(at(20));
 
-		assertTrue(clock.isStarted());
 		assertEquals(Duration.ofMinutes(5), clock.elapsed(at(25)));
 	}
 }
