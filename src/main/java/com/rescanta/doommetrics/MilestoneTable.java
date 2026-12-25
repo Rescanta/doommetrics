@@ -148,6 +148,15 @@ class MilestoneTable
 			{
 				if (delve != null && row != null && delve > 0)
 				{
+					row.kc = Math.max(0, row.kc);
+					row.pbTicks = Math.max(0, row.pbTicks);
+
+					if (row.timed < 0 || row.sumTicks < 0)
+					{
+						row.timed = 0;
+						row.sumTicks = 0;
+					}
+
 					row.recent = cleanRecent(row.recent);
 					rows.put(delve, row);
 				}

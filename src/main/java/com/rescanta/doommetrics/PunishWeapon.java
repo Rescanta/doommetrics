@@ -42,12 +42,12 @@ enum PunishWeapon
 	}
 
 	/**
-	 * What the bonus hit behind each hit of a punish comes to. It follows from the strength bonus
-	 * worn and nothing else: 75 brings 16s, 118 brings 24s and 142 brings 29s.
+	 * What the bonus hit behind each hit of a punish comes to: 20% of the visible strength bonus
+	 * worn, rounded down (80 brings 16s, 123 brings 24s, 137 brings 27s and 147 brings 29s).
 	 */
 	static int bonus(int strength)
 	{
-		return strength / STRENGTH_PER_POINT + 1;
+		return Math.max(0, strength) / STRENGTH_PER_POINT;
 	}
 
 	/** Whether a weapon's best melee attack bonus beats both ranged and magic. */

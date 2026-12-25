@@ -168,7 +168,7 @@ public class CombatRecorderTest
 		wield(ItemID.TWISTED_BOW, "Twisted bow", false);
 		animate(player, SCYTHE_SWING);
 		wield(ItemID.SCYTHE_OF_VITUR, "Scythe of vitur", true);
-		when(items.strengthBonus()).thenReturn(118);
+		when(items.strengthBonus()).thenReturn(123);
 		when(player.getInteracting()).thenReturn(boss);
 		when(boss.getOverheadArchiveIds()).thenReturn(new int[]{-1, 440});
 
@@ -391,6 +391,10 @@ public class CombatRecorderTest
 	public void nothingIsWrittenOutsideARun()
 	{
 		running = false;
+		assertFalse(recorder.chatMessage("You drain some of your opponents' hitpoints."));
+		animate(player, SCYTHE_SWING);
+		splat(boss, HitsplatID.DAMAGE_ME, 40);
+		carry(ItemID.SHARK);
 		level(Skill.HITPOINTS, 10);
 		when(client.getVarpValue(VarPlayerID.SA_ENERGY)).thenReturn(200);
 		when(client.getTickCount()).thenReturn(tick++);
@@ -402,8 +406,22 @@ public class CombatRecorderTest
 		running = true;
 		recorder.runStarted();
 		FightTick first = endTick();
+		assertNull(first.swing);
+		assertFalse(first.bloodSpell);
+		assertTrue(first.hits.isEmpty());
 		assertNull(first.healed);
 		assertNull(first.spec);
+	}
+
+	@Test
+	public void nullMessagesAndMissingLocalPlayerDoNotThrow()
+	{
+		assertFalse(recorder.chatMessage(null));
+
+		animate(player, SCYTHE_SWING);
+		when(client.getLocalPlayer()).thenReturn(null);
+		FightTick swung = endTick();
+		assertEquals(-1, swung.swing.target);
 	}
 
 	@Test

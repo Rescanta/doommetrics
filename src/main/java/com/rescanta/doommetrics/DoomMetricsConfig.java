@@ -192,7 +192,7 @@ public interface DoomMetricsConfig extends Config
 			+ "<br>Predictions use this run's average delve 9+ time, so they appear"
 			+ "<br>once you clear delve 9. Deeper delves take longer, so the further away"
 			+ "<br>the target, the more the prediction undershoots."
-			+ "<br>The side panel's Resets card uses this, rounded down to a multiple of 10.",
+			+ "<br>The side panel's Delve runs card uses this, rounded down to a multiple of 10.",
 		position = 23,
 		section = paceSection
 	)
@@ -253,7 +253,7 @@ public interface DoomMetricsConfig extends Config
 		name = "Healing",
 		description = "Overlay lines for hitpoints healed by blood spells and by ancient godsword,"
 			+ "<br>blowpipe and Saradomin godsword specs."
-			+ "<br>Total: one line for all healing, other spells and specs included."
+			+ "<br>Total: one line for all healing, other healing spells included."
 			+ "<br>Each: a line per source."
 			+ "<br>Off: no lines.",
 		position = 31,

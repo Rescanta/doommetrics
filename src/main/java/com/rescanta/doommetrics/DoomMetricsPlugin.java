@@ -199,9 +199,10 @@ public class DoomMetricsPlugin extends Plugin implements RunWatcher.Listener
 		feed.stop();
 
 		// Plugins stop on the Swing thread; the run is the client thread's.
+		Totals closing = totals;
 		clientThread.invoke(() ->
 		{
-			totals.flushCombat();
+			closing.flushCombat();
 			runs.stop();
 			archive.reset();
 		});
@@ -212,8 +213,18 @@ public class DoomMetricsPlugin extends Plugin implements RunWatcher.Listener
 	public void onClientShutdown(ClientShutdown event)
 	{
 		CompletableFuture<Void> written = new CompletableFuture<>();
-		clientThread.invoke(() -> runs.closeClient()
-			.whenComplete((ignored, error) -> written.complete(null)));
+		clientThread.invoke(() ->
+		{
+			try
+			{
+				runs.closeClient().whenComplete((ignored, error) -> written.complete(null));
+			}
+			catch (RuntimeException e)
+			{
+				log.warn("Could not record unfinished run on shutdown", e);
+				written.complete(null);
+			}
+		});
 		event.waitFor(written);
 	}
 
@@ -319,7 +330,7 @@ public class DoomMetricsPlugin extends Plugin implements RunWatcher.Listener
 	}
 
 	@Override
-	public void runEnded(DelveRun run)
+	public void runEnded(DelveRun run, String runProfile)
 	{
 		// Delves are already banked; this flushes the combat since the last one, abandoned or not.
 		totals.flushCombat();
@@ -329,12 +340,18 @@ public class DoomMetricsPlugin extends Plugin implements RunWatcher.Listener
 			return;
 		}
 
-		archive.add(run, runs.profile());
+		archive.add(run, runProfile);
 
 		if (config.announceRunEnd() && run.lastLevel() > 0)
 		{
 			sendChat(ChatAnnouncement.runEnded(run, run.getEndReason(), config.paceMode()));
 		}
+	}
+
+	@Override
+	public CompletableFuture<Void> saveClosed(DelveRun run, String runProfile)
+	{
+		return archive.save(run, runProfile);
 	}
 
 	private void sendChat(ChatAnnouncement announcement)
@@ -596,6 +613,7 @@ public class DoomMetricsPlugin extends Plugin implements RunWatcher.Listener
 		if (event.getOverlay() == overlay && CLEAR_OPTION.equals(event.getEntry().getOption()))
 		{
 			archive.clear();
+			feed.refreshLive();
 		}
 	}
 
@@ -605,6 +623,7 @@ public class DoomMetricsPlugin extends Plugin implements RunWatcher.Listener
 		if (event.getInfoBox() == infoBox && CLEAR_OPTION.equals(event.getEntry().getOption()))
 		{
 			archive.clear();
+			feed.refreshLive();
 		}
 	}
 }

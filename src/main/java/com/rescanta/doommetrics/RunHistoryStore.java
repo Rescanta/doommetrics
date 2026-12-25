@@ -44,10 +44,16 @@ class RunHistoryStore
 	@Inject
 	RunHistoryStore(Gson gson, ScheduledExecutorService executor, ConfigManager configManager)
 	{
+		this(gson, executor, configManager, new File(RuneLite.RUNELITE_DIR, DIRECTORY));
+	}
+
+	RunHistoryStore(Gson gson, ScheduledExecutorService executor, ConfigManager configManager,
+		File directory)
+	{
 		this.gson = gson;
 		this.executor = executor;
 		this.configManager = configManager;
-		this.directory = new File(RuneLite.RUNELITE_DIR, DIRECTORY);
+		this.directory = directory;
 	}
 
 	/** The character the client is on, or null when nobody is logged in. */

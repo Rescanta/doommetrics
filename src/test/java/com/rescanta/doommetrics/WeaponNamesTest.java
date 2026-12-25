@@ -31,14 +31,16 @@ public class WeaponNamesTest
 		assertEquals(SpecWeapon.OTHER, SpecWeapon.named(null));
 	}
 
-	/** Seen in the game at each of these strength bonuses. */
+	/** 20% of the visible strength bonus worn, rounded down. */
 	@Test
 	public void aPunishsBonusFollowsFromTheStrengthBonus()
 	{
-		assertEquals(16, PunishWeapon.bonus(75));
-		assertEquals(24, PunishWeapon.bonus(118));
-		assertEquals(27, PunishWeapon.bonus(132));
-		assertEquals(29, PunishWeapon.bonus(142));
+		assertEquals(16, PunishWeapon.bonus(80));
+		assertEquals(24, PunishWeapon.bonus(123));
+		assertEquals(27, PunishWeapon.bonus(137));
+		assertEquals(29, PunishWeapon.bonus(147));
+		assertEquals(0, PunishWeapon.bonus(0));
+		assertEquals(0, PunishWeapon.bonus(-5));
 	}
 
 	@Test

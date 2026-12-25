@@ -133,6 +133,11 @@ class CombatRecorder
 	 */
 	boolean chatMessage(String message)
 	{
+		if (message == null || !running.getAsBoolean())
+		{
+			return false;
+		}
+
 		boolean drained = message.contains(BLOOD_DRAIN);
 		now.bloodSpell |= drained;
 		return drained;
@@ -140,6 +145,11 @@ class CombatRecorder
 
 	void animationChanged(AnimationChanged event)
 	{
+		if (!running.getAsBoolean())
+		{
+			return;
+		}
+
 		Actor actor = event.getActor();
 		int animation = actor.getAnimation();
 
@@ -185,6 +195,11 @@ class CombatRecorder
 
 	void hitsplatApplied(HitsplatApplied event)
 	{
+		if (!running.getAsBoolean())
+		{
+			return;
+		}
+
 		Hitsplat hitsplat = event.getHitsplat();
 
 		if (event.getActor() == client.getLocalPlayer())
@@ -220,6 +235,11 @@ class CombatRecorder
 
 	void actorDeath(ActorDeath event)
 	{
+		if (!running.getAsBoolean())
+		{
+			return;
+		}
+
 		if (event.getActor() == client.getLocalPlayer())
 		{
 			now.died = true;
@@ -233,7 +253,7 @@ class CombatRecorder
 	/** Healing spell impacts on a target. Blood barrage is read from chat instead. */
 	void graphicChanged(GraphicChanged event)
 	{
-		if (event.getActor() == client.getLocalPlayer())
+		if (!running.getAsBoolean() || event.getActor() == client.getLocalPlayer())
 		{
 			return;
 		}
@@ -250,7 +270,7 @@ class CombatRecorder
 	 */
 	void itemContainerChanged(ItemContainerChanged event)
 	{
-		if (event.getContainerId() != InventoryID.INV)
+		if (event.getContainerId() != InventoryID.INV || !running.getAsBoolean())
 		{
 			return;
 		}
@@ -258,7 +278,7 @@ class CombatRecorder
 		Map<Integer, Integer> before = carried;
 		carried = GameItems.count(event.getItemContainer());
 
-		if (before == null || carried == null || !running.getAsBoolean())
+		if (before == null || carried == null)
 		{
 			return;
 		}
@@ -278,7 +298,7 @@ class CombatRecorder
 	/** At 200 million experience the skill no longer moves, and the drop for a hit still comes. */
 	void fakeXpDrop(FakeXpDrop event)
 	{
-		if (event.getSkill() == Skill.HITPOINTS)
+		if (running.getAsBoolean() && event.getSkill() == Skill.HITPOINTS)
 		{
 			now.experience += event.getXp();
 		}
@@ -288,7 +308,11 @@ class CombatRecorder
 	{
 		if (!running.getAsBoolean())
 		{
-			nextTick();
+			if (!seen.isEmpty())
+			{
+				seen.clear();
+			}
+
 			return;
 		}
 
@@ -317,7 +341,7 @@ class CombatRecorder
 		tick.restored = rise(prayer, Skill.PRAYER, prayerRegenerationPeriod(), restored);
 		nextTick();
 
-		if (config.debugLogging())
+		if (config.debugLogging() && log.isDebugEnabled())
 		{
 			log.debug("Fight at tick {}: {}", tick.tick, gson.toJson(tick));
 		}
@@ -343,7 +367,8 @@ class CombatRecorder
 
 	private void readSwing(FightTick.Swing swing, int weapon)
 	{
-		Actor target = client.getLocalPlayer().getInteracting();
+		Actor player = client.getLocalPlayer();
+		Actor target = player == null ? null : player.getInteracting();
 
 		if (target instanceof NPC)
 		{

@@ -56,12 +56,13 @@ public class CombatTrackerTest
 		counts();
 	}
 
-	/** Made as the boss starts its beam, before any prayer is up to be seen. */
+	/** Made as the boss starts its beam, before any prayer is up to be seen; brings no bonus. */
 	@Test
-	public void aSwingThatCutsTheBeamOffIsAPunish()
+	public void aSwingThatCutsTheBeamOffIsAPunishWithNoBonus()
 	{
-		fight.at(10, swing(PunishWeapon.CRYSTAL_HALBERD))
-			.at(11, tick -> tick.beamCut = true).at(11, hits(33));
+		fight.at(10, swing(PunishWeapon.CRYSTAL_HALBERD, 24))
+			.at(11, tick -> tick.beamCut = true).at(11, hits(33))
+			.at(12, others(8, 35));
 
 		counts("crystalHalberdPunish 33@11");
 	}
@@ -78,13 +79,43 @@ public class CombatTrackerTest
 
 	/** A staff counts as melee by its bonuses in some hands, but a cast is no swing. */
 	@Test
-	public void aBloodSpellCastIntoThePrayerIsNoPunish()
+	public void aBloodOrHealingSpellCastIntoThePrayerIsNoPunish()
 	{
 		fight.at(10, praying()).at(10, swing(PunishWeapon.OTHER))
 			.at(10, tick -> tick.bloodSpell = true)
-			.at(11, hits(20)).at(13, hits(30));
+			.at(11, hits(20)).at(13, hits(30))
+			.at(20, praying()).at(20, swing(PunishWeapon.OTHER))
+			.at(20, tick -> tick.healSpell = true)
+			.at(21, hits(20));
 
 		counts();
+	}
+
+	/** A block or thrall summon with a melee weapon in hand has no target and cannot land a punish. */
+	@Test
+	public void anAnimationWithoutATargetIsNoPunish()
+	{
+		fight.at(10, praying()).at(10, tick ->
+		{
+			tick.swing = new FightTick.Swing();
+			tick.swing.weapon = PunishWeapon.NOXIOUS_HALBERD;
+			tick.swing.bonus = 29;
+		}).at(11, hits(40)).at(12, others(29));
+
+		counts();
+	}
+
+	/** A non-spec punish lands only on S+1, so a 1-tick-off thrall hit on S+2 is not stolen. */
+	@Test
+	public void aNormalPunishDoesNotStealAThrallHitOnTheBonusTick()
+	{
+		fight.at(10, praying()).at(10, swing(PunishWeapon.NOXIOUS_HALBERD, 29))
+			.at(11, hits(40))
+			.at(11, shot(THRALL, 65))
+			.at(12, hits(2))
+			.at(12, others(29, 8));
+
+		counts("noxiousHalberdPunish 40@11", "noxiousHalberdPunish 29@12");
 	}
 
 	@Test
@@ -404,15 +435,73 @@ public class CombatTrackerTest
 		counts("zcbDamage 99@13");
 	}
 
-	/** The tick counter starts over at a login, and nothing made before it is under way after. */
+	/** A repeated spec plays no animation, and its projectile still counts for it. */
 	@Test
-	public void aLoginForgetsWhatWasUnderWay()
+	public void aSpecWithoutAnAnimationStillCounts()
+	{
+		fight.at(10, spec(SpecWeapon.ZARYTE_CROSSBOW))
+			.at(12, shot(BOLT, 25)).at(13, hits(99));
+
+		counts("zcbDamage 99@13");
+	}
+
+	/** An unclaimed attack a tick before the shot comes ahead of twinning an earlier spec. */
+	@Test
+	public void anUnclaimedAttackIsMatchedBeforeTwinningAnEarlierSpec()
+	{
+		fight.at(10, spec(SpecWeapon.ZARYTE_CROSSBOW)).at(10, swing(null))
+			.at(11, swing(null))
+			.at(12, shot(BOLT, 25)).at(12, shot(ARROW, 55))
+			.at(13, hits(99)).at(14, hits(50));
+
+		counts("zcbDamage 99@13");
+	}
+
+	/** An SGS spec on an Eldritch restore tick closes the Eldritch window too. */
+	@Test
+	public void anSgsSpecOnAnEldritchRestoreTickClosesTheEldritchWindow()
+	{
+		fight.at(10, spec(SpecWeapon.ELDRITCH_STAFF))
+			.at(13, spec(SpecWeapon.SARADOMIN_GODSWORD)).at(13, restored(20, 45))
+			.at(14, restored(45, 48));
+
+		counts("sgsPrayer 25@13");
+	}
+
+	/** Skipped ticks past a sacrifice's heal tick do not leave it waiting forever. */
+	@Test
+	public void aSacrificePastItsHealTickIsDropped()
 	{
 		int[] counted = {0};
 		CombatTracker tracker = new CombatTracker((metric, amount, tick, why) -> counted[0]++);
 
+		FightTick spec = new FightTick();
+		spec.tick = 10;
+		spec.spec = SpecWeapon.ANCIENT_GODSWORD;
+		tracker.next(spec);
+
+		FightTick late = new FightTick();
+		late.tick = 25;
+		healed(50, 75).accept(late);
+		tracker.next(late);
+
+		assertEquals(0, counted[0]);
+	}
+
+	/** The tick counter starts over at a login, and nothing made before it is under way after. */
+	@Test
+	public void aLoginForgetsWhatWasUnderWayAndTheRegenGrid()
+	{
+		int[] counted = {0};
+		CombatTracker tracker = new CombatTracker((metric, amount, tick, why) -> counted[0]++);
+
+		FightTick drip = new FightTick();
+		drip.tick = 100;
+		restored(70, 71).accept(drip);
+		tracker.next(drip);
+
 		FightTick before = new FightTick();
-		before.tick = 10;
+		before.tick = 110;
 		before.spec = SpecWeapon.ANCIENT_GODSWORD;
 		tracker.next(before);
 
@@ -421,10 +510,21 @@ public class CombatTrackerTest
 		tracker.next(login);
 
 		FightTick after = new FightTick();
-		after.tick = 18;
+		after.tick = 118;
 		healed(50, 75).accept(after);
 		tracker.next(after);
-
 		assertEquals(0, counted[0]);
+
+		// Past the pre-relog drip tick (100 + 12*2 = 124), the old grid must not deduct a point.
+		int[] restored = {0};
+		CombatTracker tracker2 = new CombatTracker((metric, amount, tick, why) -> restored[0] += amount);
+		tracker2.next(drip);
+		tracker2.next(login);
+		FightTick sgs = new FightTick();
+		sgs.tick = 124;
+		sgs.spec = SpecWeapon.SARADOMIN_GODSWORD;
+		restored(50, 70).accept(sgs);
+		tracker2.next(sgs);
+		assertEquals(20, restored[0]);
 	}
 }

@@ -208,11 +208,13 @@ class DelveChart extends JPanel
 			{
 				if (!hidden.contains(line))
 				{
-					highest = (int) Math.max(highest, line.amount(delve.combat));
+					long amount = Math.min(Integer.MAX_VALUE, line.amount(delve.combat));
+					highest = Math.max(highest, (int) amount);
 				}
 			}
 
-			longest = Math.max(longest, (int) delve.fullTime.getSeconds());
+			long seconds = Math.min(Integer.MAX_VALUE, Math.max(0L, delve.fullTime.getSeconds()));
+			longest = Math.max(longest, (int) seconds);
 		}
 
 		countStep = Math.max(1, ChartMath.niceStep(highest, COUNT_TICKS));

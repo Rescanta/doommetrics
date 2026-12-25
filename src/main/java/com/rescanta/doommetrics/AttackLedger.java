@@ -55,7 +55,7 @@ final class AttackLedger
 
 	void next(FightTick tick)
 	{
-		if (tick.swing != null)
+		if (tick.swing != null || tick.spec != null)
 		{
 			attacks.add(swung(tick));
 		}
@@ -82,14 +82,14 @@ final class AttackLedger
 		{
 			// Swung on the tick the boss began its beam, which cuts it off before the prayer shows.
 			attacks.forEach(attack -> attack.punish |= attack.weapon != null
-				&& attack.made == tick.tick - SWING_TICKS);
+				&& attack.hasTarget() && attack.made == tick.tick - SWING_TICKS);
 		}
 
 		tick.hits.forEach(hit -> landed(tick.tick, hit));
 
 		for (Attack attack : attacks)
 		{
-			if (attack.punish && attack.made == tick.tick - BONUS_TICKS)
+			if (attack.bringsBonus && attack.made == tick.tick - BONUS_TICKS)
 			{
 				bonuses(tick, attack);
 			}
@@ -105,19 +105,25 @@ final class AttackLedger
 		Attack attack = new Attack(tick.tick);
 		attack.spec = tick.spec;
 
-		// A blood spell is cast with a staff in hand, and is no swing of it.
-		attack.weapon = tick.bloodSpell ? null : swing.weapon;
-		attack.bonus = swing.bonus;
-		attack.punish = attack.weapon != null && (tick.praying || prayed);
+		// A blood or healing spell is cast with a staff in hand, and is no swing of it.
+		attack.weapon = swing == null || tick.bloodSpell || tick.healSpell ? null : swing.weapon;
+		attack.bonus = swing == null ? 0 : swing.bonus;
+		int target = swing == null ? Attack.ANYTHING : swing.target;
+		attack.punish = attack.weapon != null && target >= 0 && (tick.praying || prayed);
+		attack.bringsBonus = attack.punish;
 
 		if (attack.weapon != null)
 		{
-			attack.due(tick.tick + SWING_TICKS, swing.target, 0, CLAW_TICKS);
+			if (target >= 0)
+			{
+				// Only a melee spec (claws) lands hits a tick after the first.
+				attack.due(tick.tick + SWING_TICKS, target, 0, tick.spec != null ? CLAW_TICKS : 0);
+			}
 		}
 		else if (tick.spec != null)
 		{
 			// Until something is seen to fly: a staff's spell has nothing that does.
-			attack.due(tick.tick + SpecWeapon.SPELL_TICKS, swing.target, 0, 0);
+			attack.due(tick.tick + SpecWeapon.SPELL_TICKS, target, 0, 0);
 		}
 
 		return attack;
@@ -146,9 +152,11 @@ final class AttackLedger
 		attack.due(shot.started + cycles / CYCLES_PER_TICK, shot.target, FLIGHT_SLACK, FLIGHT_SLACK);
 	}
 
-	/** The attack a projectile is from. */
+	/** The attack a projectile is from: unclaimed ones first, else a twin for multi-projectile specs. */
 	private Attack madeBefore(int started)
 	{
+		Attack twin = null;
+
 		for (int ticks : TICKS_TO_START)
 		{
 			for (Attack attack : attacks)
@@ -156,12 +164,20 @@ final class AttackLedger
 				if (attack.made == started - ticks && attack.weapon == null && !attack.thrall
 					&& !attack.sacrifice)
 				{
-					return attack;
+					if (attack.projectile == 0)
+					{
+						return attack;
+					}
+
+					if (twin == null)
+					{
+						twin = attack;
+					}
 				}
 			}
 		}
 
-		return null;
+		return twin;
 	}
 
 	private void landed(int tick, FightTick.Hit hit)

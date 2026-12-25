@@ -497,46 +497,24 @@ class DelveRun
 		return isFinished() ? clearedElapsed() : liveElapsed(now);
 	}
 
-	private static int deepIn(List<Split> cleared)
+	/** Deep delves per hour of measured run time, shallow delves counting against you. */
+	Double fullPace()
 	{
 		int deep = 0;
+		long millis = 0;
 
-		for (Split split : cleared)
+		for (Split split : splits)
 		{
+			if (!split.timed)
+			{
+				continue;
+			}
+
 			if (split.level >= DEEP_DELVE_LEVEL)
 			{
 				deep++;
 			}
-		}
 
-		return deep;
-	}
-
-	/** Every clear whose segment was measured. */
-	private List<Split> timedSplits()
-	{
-		List<Split> timed = new ArrayList<>();
-
-		for (Split split : splits)
-		{
-			if (split.timed)
-			{
-				timed.add(split);
-			}
-		}
-
-		return timed;
-	}
-
-	/** Deep delves per hour of measured run time, shallow delves counting against you. */
-	Double fullPace()
-	{
-		List<Split> timed = timedSplits();
-		int deep = deepIn(timed);
-		long millis = 0;
-
-		for (Split split : timed)
-		{
 			millis += split.segment.toMillis();
 		}
 
@@ -556,9 +534,9 @@ class DelveRun
 		long count = 0;
 		long millis = 0;
 
-		for (Split split : timedSplits())
+		for (Split split : splits)
 		{
-			if (split.level >= PACE_AVERAGE_FROM_LEVEL)
+			if (split.timed && split.level >= PACE_AVERAGE_FROM_LEVEL)
 			{
 				count++;
 				millis += split.segment.toMillis();

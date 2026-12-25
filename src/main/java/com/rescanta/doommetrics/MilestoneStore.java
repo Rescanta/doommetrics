@@ -1,7 +1,6 @@
 package com.rescanta.doommetrics;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonSyntaxException;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
@@ -76,7 +75,7 @@ class MilestoneStore
 		{
 			return gson.fromJson(json, MilestoneTable.Saved.class);
 		}
-		catch (JsonSyntaxException e)
+		catch (RuntimeException e)
 		{
 			// Better to start over than to wedge the panel on a value that cannot be parsed.
 			log.warn("Discarding unreadable milestone table", e);

@@ -111,7 +111,7 @@ class ClaimWatcher
 
 		for (Item item : container.getItems())
 		{
-			if (item.getId() > 0)
+			if (item != null && item.getId() > 0)
 			{
 				return false;
 			}

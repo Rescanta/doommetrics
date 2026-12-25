@@ -1,6 +1,7 @@
 package com.rescanta.doommetrics;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 
 /**
@@ -50,6 +51,8 @@ final class CombatTracker
 		if (tick.tick < lastTick)
 		{
 			reset();
+			hitpoints.reset();
+			prayer.reset();
 		}
 
 		lastTick = tick.tick;
@@ -89,8 +92,23 @@ final class CombatTracker
 
 	private void healed(FightTick tick)
 	{
-		Integer made = tick.tick - SpecWeapon.SACRIFICE_HEAL_TICKS;
-		boolean sacrifice = sacrifices.remove(made);
+		int made = tick.tick - SpecWeapon.SACRIFICE_HEAL_TICKS;
+		boolean sacrifice = false;
+
+		if (!sacrifices.isEmpty())
+		{
+			for (Iterator<Integer> it = sacrifices.iterator(); it.hasNext(); )
+			{
+				int at = it.next();
+
+				if (at <= made)
+				{
+					it.remove();
+					sacrifice |= at == made;
+				}
+			}
+		}
+
 		CombatMetric cause = healedBy(tick);
 		int left = hitpoints.without(tick.healed, tick.tick, !sacrifice && cause == null);
 
@@ -136,6 +154,11 @@ final class CombatTracker
 		if (blade)
 		{
 			record(CombatMetric.SGS_PRAYER, left, tick, "made on this tick");
+
+			if (restore)
+			{
+				restoresFrom = -1;
+			}
 		}
 		else if (restore && left > 0)
 		{

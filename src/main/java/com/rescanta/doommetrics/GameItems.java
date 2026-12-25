@@ -16,6 +16,7 @@ import net.runelite.client.game.ItemStats;
 import net.runelite.client.plugins.itemstats.Effect;
 import net.runelite.client.plugins.itemstats.ItemStatChangesService;
 import net.runelite.client.plugins.itemstats.StatChange;
+import net.runelite.client.plugins.itemstats.StatsChanges;
 import net.runelite.client.plugins.itemstats.stats.Stats;
 
 /** Item lookups for the combat counters. Client thread only. */
@@ -53,11 +54,17 @@ class GameItems
 
 		if (effect != null)
 		{
-			for (StatChange change : effect.calculate(client).getStatChanges())
+			StatsChanges changes = effect.calculate(client);
+
+			if (changes != null && changes.getStatChanges() != null)
 			{
-				if (change.getStat() == (skill == Skill.PRAYER ? Stats.PRAYER : Stats.HITPOINTS))
+				for (StatChange change : changes.getStatChanges())
 				{
-					gives += Math.max(0, change.getTheoretical());
+					if (change != null
+						&& change.getStat() == (skill == Skill.PRAYER ? Stats.PRAYER : Stats.HITPOINTS))
+					{
+						gives += Math.max(0, change.getTheoretical());
+					}
 				}
 			}
 		}
@@ -124,6 +131,11 @@ class GameItems
 		{
 			for (Item item : worn.getItems())
 			{
+				if (item == null)
+				{
+					continue;
+				}
+
 				ItemEquipmentStats bonuses = bonuses(item.getId());
 				strength += bonuses == null ? 0 : bonuses.getStr();
 			}

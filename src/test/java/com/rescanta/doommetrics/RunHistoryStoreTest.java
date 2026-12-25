@@ -1,12 +1,30 @@
 package com.rescanta.doommetrics;
 
 import com.google.gson.Gson;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import net.runelite.client.config.ConfigManager;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * The file format is what has to survive a plugin update, so it is pinned here. Writing a line
@@ -14,7 +32,41 @@ import static org.junit.Assert.assertTrue;
  */
 public class RunHistoryStoreTest
 {
+	@Rule
+	public TemporaryFolder folder = new TemporaryFolder();
+
 	private final RunHistoryStore store = new RunHistoryStore(new Gson(), null, null);
+	private ScheduledExecutorService executor;
+
+	@Before
+	public void startExecutor()
+	{
+		executor = Executors.newSingleThreadScheduledExecutor();
+	}
+
+	@After
+	public void stopExecutor()
+	{
+		executor.shutdownNow();
+	}
+
+	private RunHistoryStore backedStore(Map<String, String> config)
+	{
+		ConfigManager manager = mock(ConfigManager.class);
+		when(manager.getConfiguration(anyString(), anyString()))
+			.thenAnswer(call -> config.get(call.<String>getArgument(1)));
+		doAnswer(call ->
+		{
+			config.put(call.getArgument(1), call.getArgument(2));
+			return null;
+		}).when(manager).setConfiguration(anyString(), anyString(), anyString());
+		doAnswer(call ->
+		{
+			config.remove(call.<String>getArgument(1));
+			return null;
+		}).when(manager).unsetConfiguration(anyString(), anyString());
+		return new RunHistoryStore(new Gson(), executor, manager, folder.getRoot());
+	}
 
 	private static RunRecord read(String line)
 	{
@@ -140,5 +192,32 @@ public class RunHistoryStoreTest
 		assertEquals("some_name.jsonl", RunHistoryStore.fileName("Some Name"));
 		assertEquals("a_b.jsonl", RunHistoryStore.fileName("a/../b"));
 		assertEquals("unknown.jsonl", RunHistoryStore.fileName("///"));
+	}
+
+	@Test
+	public void appendsLinesAndReleasesOrDropsHeldPendingRuns() throws Exception
+	{
+		Map<String, String> config = new HashMap<>();
+		RunHistoryStore disk = backedStore(config);
+
+		disk.append(record(12, EndReason.FINISHED), "hero").get(5, TimeUnit.SECONDS);
+		disk.holdPending(record(20, EndReason.ABANDONED), "hero");
+		assertFalse(config.isEmpty());
+
+		// Dropped when the suspended run carries on.
+		disk.dropPending();
+		assertTrue(config.isEmpty());
+		disk.releasePending().get(5, TimeUnit.SECONDS);
+
+		// Held and then released writes the line out.
+		disk.holdPending(record(25, EndReason.ABANDONED), "hero");
+		disk.releasePending().get(5, TimeUnit.SECONDS);
+		assertTrue(config.isEmpty());
+
+		File file = new File(folder.getRoot(), "hero.jsonl");
+		List<String> lines = Files.readAllLines(file.toPath(), StandardCharsets.UTF_8);
+		assertEquals(2, lines.size());
+		assertEquals(12, read(lines.get(0)).delve);
+		assertEquals(25, read(lines.get(1)).delve);
 	}
 }

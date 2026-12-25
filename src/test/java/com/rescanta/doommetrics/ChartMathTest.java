@@ -183,4 +183,13 @@ public class ChartMathTest
 		assertEquals(0, ChartMath.ceilTo(-5, 20));
 		assertEquals(0, ChartMath.ceilTo(10, 0));
 	}
+
+	/** Pathological spans or tick counts never overflow into an infinite loop. */
+	@Test
+	public void extremeGridSpansTerminate()
+	{
+		assertEquals(1, ChartMath.niceStep(0, 6));
+		assertEquals(1, ChartMath.niceStep(100, 0));
+		assertTrue(ChartMath.niceStep(Integer.MAX_VALUE, 1) > 0);
+	}
 }

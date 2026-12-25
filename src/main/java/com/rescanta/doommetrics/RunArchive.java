@@ -3,6 +3,7 @@ package com.rescanta.doommetrics;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import javax.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 import net.runelite.client.callback.ClientThread;
@@ -91,6 +92,14 @@ class RunArchive
 				bestRecord = saved;
 			}
 		}
+	}
+
+	/** Writes a finished run's last/best files on client shutdown. */
+	CompletableFuture<Void> save(DelveRun run, String runProfile)
+	{
+		return run == null || run.lastLevel() == 0
+			? CompletableFuture.completedFuture(null)
+			: store.save(runProfile, run.save());
 	}
 
 	/**

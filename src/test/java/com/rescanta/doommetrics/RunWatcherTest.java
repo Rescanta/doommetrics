@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import net.runelite.api.Client;
 import net.runelite.api.GameState;
 import net.runelite.api.MenuEntry;
@@ -45,6 +46,8 @@ public class RunWatcherTest
 
 	private final List<DelveRun> started = new ArrayList<>();
 	private final List<DelveRun> ended = new ArrayList<>();
+	private final List<String> endedProfiles = new ArrayList<>();
+	private final List<DelveRun> savedClosed = new ArrayList<>();
 	private final List<Integer> cleared = new ArrayList<>();
 	private final List<Duration> away = new ArrayList<>();
 
@@ -73,9 +76,17 @@ public class RunWatcherTest
 		}
 
 		@Override
-		public void runEnded(DelveRun run)
+		public void runEnded(DelveRun run, String profile)
 		{
 			ended.add(run);
+			endedProfiles.add(profile);
+		}
+
+		@Override
+		public CompletableFuture<Void> saveClosed(DelveRun run, String profile)
+		{
+			savedClosed.add(run);
+			return CompletableFuture.completedFuture(null);
 		}
 	};
 
@@ -201,6 +212,9 @@ public class RunWatcherTest
 		trip(2);
 		start(1);
 		assertEquals(2, started.size());
+		assertEquals(1, ended.size());
+		assertEquals(EndReason.FINISHED, ended.get(0).getEndReason());
+		assertEquals(2, ended.get(0).lastLevel());
 		assertSame(started.get(1), runs.run());
 	}
 
@@ -417,7 +431,8 @@ public class RunWatcherTest
 		runs.profileChanged();
 
 		assertEnded(EndReason.FINISHED, 5);
-		assertEquals("filed under who made it", CHARACTER, runs.profile());
+		assertEquals("filed under who made it", CHARACTER, endedProfiles.get(0));
+		assertEquals("idle profile follows who is logged in", "two", runs.profile());
 	}
 
 	@Test
@@ -606,12 +621,16 @@ public class RunWatcherTest
 	@Test
 	public void closingTheClientJustAfterADeathWritesTheDeath()
 	{
+		when(history.append(any(), any())).thenReturn(CompletableFuture.completedFuture(null));
 		trip(5);
 		start(6);
 		runs.playerDied();
 		runs.closeClient();
 		verify(history).append(argThat(record -> !record.incomplete && record.diedOn == 6
 			&& record.end == EndReason.DIED), eq(CHARACTER));
+		assertEquals(1, savedClosed.size());
+		assertEquals(EndReason.DIED, savedClosed.get(0).getEndReason());
+		assertEquals(6, savedClosed.get(0).getDiedOnLevel());
 	}
 
 	@Test

@@ -34,6 +34,9 @@ final class Attack
 	/** Whether it was made into the boss's prayer, or cut its beam off. */
 	boolean punish;
 
+	/** Whether this punish brings strength-bonus splats (made into the prayer, not a beam cut). */
+	boolean bringsBonus;
+
 	/** The projectile it fired, or 0. */
 	int projectile;
 
@@ -50,6 +53,11 @@ final class Attack
 	{
 		this.made = made;
 		this.due = made + TICKS_TO_FLY;
+	}
+
+	boolean hasTarget()
+	{
+		return target != NOTHING;
 	}
 
 	Attack due(int tick, int target, int early, int late)

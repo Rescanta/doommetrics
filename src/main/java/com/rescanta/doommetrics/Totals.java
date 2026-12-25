@@ -90,6 +90,7 @@ class Totals
 		sessionProfile = profile;
 		session = new DelveTotals();
 		sessionCombat = new CombatTotals();
+		unbankedCombat = new CombatTotals();
 		sessionClock.reset();
 	}
 

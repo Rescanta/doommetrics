@@ -81,11 +81,24 @@ public class RegenerationTest
 		assertEquals(0, left(90, 99, PERIOD, 22, 101, false));
 	}
 
-	/** The tick counter starts over at a login, so the grid laid before it says nothing. */
+	/** The tick counter starts over at a login, so the grid laid before it stays forgotten. */
 	@Test
 	public void aGridFromBeforeALoginIsNotUsed()
 	{
 		drip();
 		assertEquals(19, left(71, 90, PERIOD, 0, 40, false));
+		assertEquals(19, left(71, 90, PERIOD, 0, 112, false));
+	}
+
+	/** An expired potion or a toggled regen boost restarts the cadence. */
+	@Test
+	public void aPeriodChangeForgetsTheOldGrid()
+	{
+		drip();
+		assertEquals(10, left(70, 80, 0, 0, 105, false));
+		assertEquals(19, left(71, 90, PERIOD, 0, 112, false));
+
+		assertEquals(0, left(70, 71, 100, 0, 200, true));
+		assertEquals(20, left(71, 91, 50, 0, 300, false));
 	}
 }

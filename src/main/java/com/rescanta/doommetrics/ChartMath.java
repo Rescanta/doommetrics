@@ -10,6 +10,8 @@ final class ChartMath
 	/** Clock-friendly gridline steps, in seconds. */
 	private static final int[] TIME_STEPS = {5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600};
 
+	private static final int[] MANTISSAS = {1, 2, 5};
+
 	private ChartMath()
 	{
 	}
@@ -41,18 +43,30 @@ final class ChartMath
 	 */
 	static int niceStep(int span, int maxTicks)
 	{
-		for (int decade = 1; ; decade *= 10)
+		if (span <= 0 || maxTicks <= 0)
 		{
-			for (int mantissa : new int[]{1, 2, 5})
+			return 1;
+		}
+
+		for (long decade = 1; decade <= Integer.MAX_VALUE; decade *= 10)
+		{
+			for (int mantissa : MANTISSAS)
 			{
-				int step = mantissa * decade;
+				long step = mantissa * decade;
+
+				if (step >= Integer.MAX_VALUE)
+				{
+					return Integer.MAX_VALUE;
+				}
 
 				if (span / step <= maxTicks)
 				{
-					return step;
+					return (int) step;
 				}
 			}
 		}
+
+		return Integer.MAX_VALUE;
 	}
 
 	/** {@link #niceStep} for a clock, off {@link #TIME_STEPS}. */

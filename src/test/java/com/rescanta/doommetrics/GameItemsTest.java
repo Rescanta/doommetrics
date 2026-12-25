@@ -72,8 +72,23 @@ public class GameItemsTest
 		wear(ItemID.INFERNAL_CAPE, ItemID.SCYTHE_OF_VITUR, -1);
 
 		assertEquals(83, items.strengthBonus());
+		assertEquals(16, PunishWeapon.bonus(items.strengthBonus()));
 		assertTrue(items.isMeleeWeapon(ItemID.SCYTHE_OF_VITUR));
 		assertFalse(items.isMeleeWeapon(0));
+	}
+
+	@Test
+	public void nullEquipmentSlotsAndNullStatChangesAreIgnored()
+	{
+		ItemContainer worn = mock(ItemContainer.class);
+		when(worn.getItems()).thenReturn(new Item[]{null, new Item(ItemID.SCYTHE_OF_VITUR, 1)});
+		when(client.getItemContainer(InventoryID.WORN)).thenReturn(worn);
+		stats(ItemID.SCYTHE_OF_VITUR, ItemEquipmentStats.builder().str(75).aslash(125));
+
+		assertEquals(75, items.strengthBonus());
+
+		GameItems nullEffect = new GameItems(client, itemManager, id -> c -> null);
+		assertEquals(0, nullEffect.gives(ItemID.SHARK, Skill.HITPOINTS));
 	}
 
 	@Test

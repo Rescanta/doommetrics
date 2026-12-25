@@ -11,6 +11,15 @@ final class Regeneration
 	/** The tick a drip was last seen on, which lays the grid, or -1 while nothing has laid it. */
 	private int lastDrip = -1;
 
+	/** The cadence {@link #lastDrip} was learned at, so a toggled boost or new potion drops it. */
+	private int lastPeriod;
+
+	void reset()
+	{
+		lastDrip = -1;
+		lastPeriod = 0;
+	}
+
 	/**
 	 * How much of a rise the player's gear gave back.
 	 *
@@ -25,7 +34,18 @@ final class Regeneration
 
 		int left = Math.max(0, rise.to - rise.from - rise.known);
 
-		if (rise.period <= 0 || rise.from >= rise.level)
+		if (rise.period <= 0)
+		{
+			reset();
+			return left;
+		}
+
+		if (lastDrip >= 0 && (tick < lastDrip || rise.period != lastPeriod))
+		{
+			reset();
+		}
+
+		if (rise.from >= rise.level)
 		{
 			return left;
 		}
@@ -33,10 +53,10 @@ final class Regeneration
 		if (spare && left == 1)
 		{
 			lastDrip = tick;
+			lastPeriod = rise.period;
 			return 0;
 		}
 
-		// The tick counter starts over at a login, and the grid was laid against the one before.
 		boolean due = lastDrip >= 0 && tick > lastDrip && (tick - lastDrip) % rise.period == 0;
 		return due && left > 0 ? left - 1 : left;
 	}

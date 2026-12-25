@@ -29,7 +29,13 @@ class RunWatcher
 		/** A wait was long enough to be time away, and this much of it is left out of the run. */
 		void timeAway(Instant from, Instant to);
 
-		void runEnded(DelveRun run);
+		void runEnded(DelveRun run, String profile);
+
+		/** Writes a run that ended just as the client closed to its last/best files. */
+		default CompletableFuture<Void> saveClosed(DelveRun run, String profile)
+		{
+			return CompletableFuture.completedFuture(null);
+		}
 	}
 
 	/**
@@ -163,6 +169,8 @@ class RunWatcher
 	CompletableFuture<Void> closeClient()
 	{
 		DelveRun unfinished = run;
+		String runProfile = profile();
+		int died = deathLevel;
 
 		if (unfinished == null || unfinished.lastLevel() == 0)
 		{
@@ -170,16 +178,22 @@ class RunWatcher
 		}
 
 		run = null;
+		profile = null;
+		deathLevel = -1;
 
 		// Died a moment ago: the run is over, not unfinished.
-		if (deathLevel >= 0)
+		if (died >= 0)
 		{
-			return history.append(
-				RunRecord.of(unfinished, Instant.now(), EndReason.DIED, deathLevel), profile());
+			Instant endedAt = Instant.now();
+			unfinished.end(EndReason.DIED, endedAt, died);
+			CompletableFuture<Void> logged = history.append(
+				RunRecord.of(unfinished, endedAt, EndReason.DIED, died), runProfile);
+			return listener == null ? logged
+				: CompletableFuture.allOf(logged, listener.saveClosed(unfinished, runProfile));
 		}
 
 		log.debug("Recording the run on delve {} as incomplete", unfinished.currentLevel());
-		return history.append(RunRecord.incomplete(unfinished), profile());
+		return history.append(RunRecord.incomplete(unfinished), runProfile);
 	}
 
 	/** Keeps the run to carry on, and holds its record as incomplete in case it is not. */
@@ -293,6 +307,7 @@ class RunWatcher
 	private void end(EndReason reason, int diedOnLevel)
 	{
 		DelveRun ended = run;
+		String endedProfile = profile();
 		int died = deathLevel;
 		run = null;
 		resumeCheck = null;
@@ -301,6 +316,7 @@ class RunWatcher
 
 		if (ended == null)
 		{
+			profile = null;
 			return;
 		}
 
@@ -315,7 +331,18 @@ class RunWatcher
 		}
 
 		log.debug("Doom run ended: {} after {} delves", ended.getEndReason(), ended.lastLevel());
-		listener.runEnded(ended);
+
+		try
+		{
+			listener.runEnded(ended, endedProfile);
+		}
+		finally
+		{
+			if (run == null)
+			{
+				profile = null;
+			}
+		}
 	}
 
 	/** The earliest a joined run can have started, or null - see {@link LoginBound}. */
@@ -351,6 +378,11 @@ class RunWatcher
 			claims.reset();
 			log.debug("Delve {} started", level);
 			return;
+		}
+
+		if (level <= 1 && run != null)
+		{
+			end(run.lastLevel() > 0 ? EndReason.FINISHED : EndReason.ABANDONED, -1);
 		}
 
 		if (level <= 1 || !resume(level))
