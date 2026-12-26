@@ -1,7 +1,6 @@
 package com.rescanta.doommetrics;
 
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Component;
 import java.awt.Cursor;
 import java.awt.Dimension;
@@ -9,90 +8,52 @@ import java.awt.Graphics;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.EnumMap;
-import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingConstants;
 import javax.swing.border.EmptyBorder;
 import net.runelite.client.ui.ColorScheme;
-import net.runelite.client.ui.DynamicGridLayout;
 
 /**
  * The chart's legend, which is also its table of figures: the whole run, or the hovered delve.
- * Clicking a row toggles its line; hovering brings it forward. Rows the run counted nothing on are
- * left out, and a link under the column shows every row. Swing thread only.
+ * Clicking a row toggles its line; hovering brings it forward.
  */
-class RunLegendPanel extends JPanel
+class RunLegendPanel extends CounterList<RunLegendPanel.LineRow>
 {
-	/**
-	 * The swatch beside each name: the colour of that counter's line, at the weight it is drawn.
-	 */
+	/** The swatch beside each name, and the gap splitting a dashed line's in two. */
 	private static final int SWATCH = 9;
-
-	/** The gap splitting a dashed line's swatch in two. */
 	private static final int DASH_GAP = 3;
 
 	/** How much of a switched-off counter's icon is drawn, as its name is drawn in grey. */
 	private static final float OFF_ALPHA = 0.35f;
 
-	/** Every row either reading mode can want, built once and only retexted. */
-	private final Map<CombatSeries, Row> rows = new HashMap<>();
-
-	/** The headings over the counters, on show only while the counters are listed separately. */
-	private final Map<CombatMetric.Group, GroupHeading> headings =
-		new EnumMap<>(CombatMetric.Group.class);
-
 	private final JLabel heading = PanelStyle.caption("This run", SwingConstants.RIGHT);
 	private final JPanel top = new JPanel(new BorderLayout());
 
-	/** Counters the reader has clicked off. */
+	/** Lines clicked off, and lines clicked on while they were still at 0. */
 	private final Set<CombatSeries> clickedOff = new HashSet<>();
-
-	/** Counters the reader has clicked on while they were still at 0, overriding the default. */
 	private final Set<CombatSeries> clickedOn = new HashSet<>();
 
-	/** Counters whose lines are off the chart, clicked off or empty, as the chart was last told. */
+	/** Lines off the chart, clicked off or empty, as the chart was last told. */
 	private Set<CombatSeries> hidden = new HashSet<>();
-
-	/** Whether a counter the run has not counted anything on starts switched off and left out. */
-	private boolean hideEmpty = true;
-
-	/** Whether the reader has asked for every row despite {@link #hideEmpty}. */
-	private boolean showingAll;
-
-	/** The lines off for want of anything counted, which are the rows {@link #hideEmpty} leaves out. */
-	private final Set<CombatSeries> empty = new HashSet<>();
-
-	private final JLabel showAll = PanelStyle.link(() -> setShowingAll(!showingAll));
 
 	/** Whether the column has changed since the click in hand began - see {@link #stray}. */
 	private boolean shifted;
 
-	/** The counter whose line the chart was last told to bring forward, or null for none. */
+	/** The line the chart was last told to bring forward, or null for none. */
 	private CombatSeries emphasised;
 
 	/** Whether the counters are folded into their headings - see {@link #setGrouped}. */
 	private boolean grouped;
 
-	/** The headings whose rows are folded out of the column - see {@link #setFolded}. */
-	private final Set<CombatMetric.Group> folded = EnumSet.noneOf(CombatMetric.Group.class);
-
-	private Consumer<Set<CombatMetric.Group>> onFoldChanged = groups ->
-	{
-	};
-
 	private RunDetail detail = RunDetail.empty();
-
-	/** The pictures drawn beside the rows' names, or none while they are still on their way. */
-	private Icons icons = Icons.NONE;
 
 	/** The delve being read out, or 0 for the whole run. */
 	private int delve;
@@ -107,144 +68,50 @@ class RunLegendPanel extends JPanel
 
 	RunLegendPanel()
 	{
-		super(new DynamicGridLayout(0, 1, 0, 1));
-		setBackground(PanelStyle.BACKGROUND);
-		build();
+		super(PanelStyle.BACKGROUND);
+		top.setBackground(PanelStyle.BACKGROUND);
+		top.setBorder(new EmptyBorder(0, 5, 3, 5));
+		top.add(heading, BorderLayout.EAST);
+
+		List<CombatSeries> lines = new ArrayList<>(CombatMetric.DISPLAYED);
+		lines.addAll(Arrays.asList(CombatMetric.Group.values()));
+		build(lines);
 		layOut();
-		setDetail(RunDetail.empty());
+		setHideEmpty(true);
 	}
 
-	/** @param onHiddenChanged handed the counters switched off, whenever that set changes */
+	@Override
+	LineRow row(CombatSeries line)
+	{
+		return new LineRow(line);
+	}
+
+	/** @param onHiddenChanged handed the lines switched off, whenever that set changes */
 	void setToggleListener(Consumer<Set<CombatSeries>> onHiddenChanged)
 	{
 		this.onHiddenChanged = onHiddenChanged;
 		onHiddenChanged.accept(new HashSet<>(hidden));
 	}
 
-	/** @param onEmphasis handed the counter being pointed at, or null when none is */
+	/** @param onEmphasis handed the line being pointed at, or null when none is */
 	void setEmphasisListener(Consumer<CombatSeries> onEmphasis)
 	{
 		this.onEmphasis = onEmphasis;
 	}
 
-	/** Builds every row and heading, both ways of reading the run, once. */
-	private void build()
-	{
-		top.setBackground(PanelStyle.BACKGROUND);
-		top.setBorder(new EmptyBorder(0, 5, 3, 5));
-		top.add(heading, BorderLayout.EAST);
-
-		CombatMetric.Group group = null;
-
-		for (CombatMetric metric : CombatMetric.DISPLAYED)
-		{
-			if (metric.group() != group)
-			{
-				CombatMetric.Group each = metric.group();
-				GroupHeading heading = new GroupHeading(each);
-				heading.foldable(() -> toggleFold(each));
-				headings.put(each, heading);
-				group = each;
-			}
-
-			rows.put(metric, new Row(metric));
-		}
-
-		for (CombatMetric.Group each : CombatMetric.Group.values())
-		{
-			// Grouped, a heading's row is led by its unit's skill icon, as the heading is.
-			rows.put(each, new Row(each));
-		}
-	}
-
-	/**
-	 * Puts up the rows for the way the run is being read, less the ones left out for counting
-	 * nothing. Removed rather than hidden, since the grid leaves a gap for a hidden component.
-	 */
-	private void layOut()
+	@Override
+	void layOut()
 	{
 		Component[] before = getComponents();
-
-		removeAll();
-		add(top);
-
-		int left = 0;
-		int striped = 0;
-
-		if (grouped)
-		{
-			for (CombatMetric.Group group : CombatMetric.Group.values())
-			{
-				if (empty.contains(group))
-				{
-					left++;
-
-					if (!showingAll)
-					{
-						continue;
-					}
-				}
-
-				Row row = rows.get(group);
-				row.setStripe(striped++ % 2 == 0 ? PanelStyle.CARD : PanelStyle.STRIPE);
-				add(row);
-			}
-		}
-		else
-		{
-			CombatMetric.Group group = null;
-
-			for (CombatMetric metric : CombatMetric.DISPLAYED)
-			{
-				if (metric.group() != group)
-				{
-					group = metric.group();
-					GroupHeading heading = headings.get(group);
-					heading.setFolded(folded.contains(group));
-					add(heading);
-					// Restarted under each heading, so the stripes read as a block per group.
-					striped = 0;
-				}
-
-				if (folded.contains(group))
-				{
-					continue;
-				}
-
-				if (empty.contains(metric))
-				{
-					left++;
-
-					if (!showingAll)
-					{
-						continue;
-					}
-				}
-
-				Row row = rows.get(metric);
-				row.setStripe(striped++ % 2 == 0 ? PanelStyle.CARD : PanelStyle.STRIPE);
-				add(row);
-			}
-		}
-
-		if (left > 0)
-		{
-			showAll.setText(showingAll
-				? "Hide counters at 0"
-				: "Show all (" + left + " at 0)");
-			add(showAll);
-		}
-
+		super.layOut();
+		add(top, 0);
 		shifted |= !Arrays.equals(before, getComponents());
 
 		// A row taken down under the pointer is sent no mouseExited, so its line would stay forward.
-		if (emphasised != null && rows.get(emphasised).getParent() != this)
+		if (emphasised != null && rowOf(emphasised).getParent() != this)
 		{
 			emphasise(null);
 		}
-
-		revalidate();
-		repaint();
 	}
 
 	/**
@@ -261,86 +128,27 @@ class RunLegendPanel extends JPanel
 		return shifted;
 	}
 
-	/** Tells the chart which counter's line to bring forward, or null for none. */
-	private void emphasise(CombatSeries series)
+	/** Tells the chart which line to bring forward, or null for none. */
+	private void emphasise(CombatSeries line)
 	{
-		emphasised = series;
-		onEmphasis.accept(series);
+		emphasised = line;
+		onEmphasis.accept(line);
 	}
 
-	void setIcons(Icons icons)
+	@Override
+	boolean isGrouped()
 	{
-		this.icons = icons;
-
-		for (Row row : rows.values())
-		{
-			row.showName();
-		}
-
-		for (GroupHeading heading : headings.values())
-		{
-			heading.setIcons(icons);
-		}
-	}
-
-	/**
-	 * @param hideEmpty whether a counter the run has not counted anything on starts switched off
-	 *                  and is left out of the column; the link under it brings those back
-	 */
-	void setHideEmpty(boolean hideEmpty)
-	{
-		if (this.hideEmpty == hideEmpty)
-		{
-			return;
-		}
-
-		this.hideEmpty = hideEmpty;
-		refresh();
-	}
-
-	/** Every row despite {@link #hideEmpty}, or back to leaving the ones that counted nothing out. */
-	void setShowingAll(boolean showingAll)
-	{
-		this.showingAll = showingAll;
-		layOut();
+		return grouped;
 	}
 
 	void setGrouped(boolean grouped)
 	{
-		if (this.grouped == grouped)
+		if (this.grouped != grouped)
 		{
-			return;
+			this.grouped = grouped;
+			layOut();
+			refresh();
 		}
-
-		this.grouped = grouped;
-		layOut();
-		refresh();
-	}
-
-	/** The headings to fold, as last left. Tells no listener. */
-	void setFolded(Set<CombatMetric.Group> groups)
-	{
-		folded.clear();
-		folded.addAll(groups);
-		layOut();
-	}
-
-	/** @param onFoldChanged handed the headings folded down, whenever a click changes them */
-	void setFoldListener(Consumer<Set<CombatMetric.Group>> onFoldChanged)
-	{
-		this.onFoldChanged = onFoldChanged;
-	}
-
-	/** Folds a heading's rows out of the column, or brings them back. */
-	void toggleFold(CombatMetric.Group group)
-	{
-		if (!folded.remove(group))
-		{
-			folded.add(group);
-		}
-
-		layOut();
-		onFoldChanged.accept(EnumSet.copyOf(folded));
 	}
 
 	void setDetail(RunDetail detail)
@@ -353,57 +161,30 @@ class RunLegendPanel extends JPanel
 	/** @param delve the delve to read out, or 0 for the run as a whole */
 	void setDelve(int delve)
 	{
-		if (this.delve == delve)
+		if (this.delve != delve)
 		{
-			return;
+			this.delve = delve;
+			refresh();
 		}
-
-		this.delve = delve;
-		refresh();
 	}
 
-	/** The lines on show: one per counter, or one per heading once they are grouped. */
-	private List<CombatSeries> series()
+	@Override
+	void refresh()
 	{
-		return CombatSeries.drawn(grouped);
-	}
+		updateHidden();
 
-	/** Redraws every figure. Meters are scaled per unit, not across the table. */
-	private void refresh()
-	{
-		// Only a counter crossing from 0, or a click on one still there, changes which rows are up.
-		if (updateHidden())
-		{
-			layOut();
-		}
-
+		List<CombatSeries> lines = CombatSeries.drawn(grouped);
 		CombatTotals totals = totals();
-		long[] largest = new long[CombatMetric.Unit.values().length];
+		long[] largest = largest(lines.stream().filter(line -> !hidden.contains(line))
+			.collect(Collectors.toList()), totals);
 
-		for (CombatSeries line : series())
+		for (CombatSeries line : lines)
 		{
-			if (!hidden.contains(line))
-			{
-				long amount = line.amount(totals);
-				largest[line.unit().ordinal()] = Math.max(largest[line.unit().ordinal()], amount);
-			}
-		}
-
-		for (CombatSeries line : series())
-		{
-			rows.get(line).set(line.amount(totals), largest[line.unit().ordinal()],
+			rowOf(line).set(line.amount(totals), largest[line.unit().ordinal()],
 				hidden.contains(line));
 		}
 
-		if (!grouped)
-		{
-			// The headings total the whole group, the counters with no row included, so a heading
-			// and the rows under it need not add up - see GroupHeading.
-			for (GroupHeading each : headings.values())
-			{
-				each.set(totals);
-			}
-		}
+		headings().forEach(each -> each.set(totals));
 
 		RunDetail.Delve at = delve > 0 ? detail.at(delve) : null;
 		heading.setText(delve <= 0 ? "This run"
@@ -413,21 +194,19 @@ class RunLegendPanel extends JPanel
 	/**
 	 * Lines are off when clicked off, or when the run counted nothing on them and they weren't
 	 * clicked back on. Tells the chart when that changes.
-	 *
-	 * @return whether the rows left out of the column have changed
 	 */
-	private boolean updateHidden()
+	private void updateHidden()
 	{
 		CombatTotals run = detail.totals();
 		Set<CombatSeries> off = new HashSet<>();
-		Set<CombatSeries> nowEmpty = new HashSet<>();
+		Set<CombatSeries> empty = new HashSet<>();
 
-		for (CombatSeries line : series())
+		for (CombatSeries line : CombatSeries.drawn(grouped))
 		{
 			// Asked of the run rather than the delve being read, so hovering moves no rows.
-			if (hideEmpty && line.amount(run) <= 0 && !clickedOn.contains(line))
+			if (hidesEmpty() && line.amount(run) <= 0 && !clickedOn.contains(line))
 			{
-				nowEmpty.add(line);
+				empty.add(line);
 				off.add(line);
 			}
 			else if (clickedOff.contains(line))
@@ -442,14 +221,7 @@ class RunLegendPanel extends JPanel
 			onHiddenChanged.accept(new HashSet<>(off));
 		}
 
-		if (nowEmpty.equals(empty))
-		{
-			return false;
-		}
-
-		empty.clear();
-		empty.addAll(nowEmpty);
-		return true;
+		setEmpty(empty);
 	}
 
 	/** What the column is reading: one delve's figures, or the run's. */
@@ -466,60 +238,28 @@ class RunLegendPanel extends JPanel
 
 	void toggle(CombatSeries line)
 	{
-		if (hidden.contains(line))
-		{
-			clickedOff.remove(line);
-			clickedOn.add(line);
-		}
-		else
-		{
-			clickedOn.remove(line);
-			clickedOff.add(line);
-		}
-
+		boolean on = hidden.contains(line);
+		(on ? clickedOff : clickedOn).remove(line);
+		(on ? clickedOn : clickedOff).add(line);
 		refresh();
 
 		// The clicked row is the hovered one, so its emphasis follows the toggle.
 		emphasise(hidden.contains(line) ? null : line);
 	}
 
-	/** One counter: swatch, name, figure in text ink, and a meter behind them. */
-	private final class Row extends JPanel
+	/** A line: its swatch, then its name and figure over a meter in the line's colour. */
+	final class LineRow extends CounterList.Row
 	{
-		private final CombatSeries series;
-		private Color stripe = PanelStyle.CARD;
-		private final JLabel name;
-		private final JLabel value = PanelStyle.body("0", SwingConstants.RIGHT);
-
-		/** Which specs feed a catch-all, as tooltip lines, or empty for a row its name explains. */
-		private final String sources;
-
-		private double fill;
 		private boolean off;
+		private BufferedImage icon;
 
-		/** What the name was last drawn as, so a hover that changes neither redraws nothing. */
-		private BufferedImage shownIcon;
-		private boolean shownOff;
-
-		private Row(CombatSeries series)
+		private LineRow(CombatSeries line)
 		{
-			super(new BorderLayout(4, 0));
-			this.series = series;
-			this.name = PanelStyle.body(series.label(), SwingConstants.LEFT);
-
-			List<String> from = series.sources();
-			this.sources = from.isEmpty() ? "" : "<br><br>Counted from:<br>" + String.join("<br>", from);
-
+			super(line, line.seriesColor(), 4);
 			name.setBorder(new EmptyBorder(3, 3, 3, 0));
-			value.setBorder(PanelStyle.CELL_PADDING);
-
-			setBackground(stripe);
 			setBorder(new EmptyBorder(0, 5, 0, 0));
 			setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-			setToolTipText("Click to hide this line");
-			add(swatch(), BorderLayout.WEST);
-			add(name, BorderLayout.CENTER);
-			add(value, BorderLayout.EAST);
+			add(new Swatch(), BorderLayout.WEST);
 
 			addMouseListener(new MouseAdapter()
 			{
@@ -528,14 +268,14 @@ class RunLegendPanel extends JPanel
 				{
 					if (!stray(event))
 					{
-						toggle(Row.this.series);
+						toggle(line);
 					}
 				}
 
 				@Override
 				public void mouseEntered(MouseEvent event)
 				{
-					emphasise(off ? null : Row.this.series);
+					emphasise(off ? null : line);
 				}
 
 				@Override
@@ -546,73 +286,34 @@ class RunLegendPanel extends JPanel
 			});
 		}
 
-		/** Its place in the alternation, which moves as the rows around it are left out. */
-		private void setStripe(Color stripe)
-		{
-			this.stripe = stripe;
-			setBackground(stripe);
-		}
-
-		/** The line's colour, drawn as the segment of line it stands for. */
-		private Swatch swatch()
-		{
-			return new Swatch();
-		}
-
 		private void set(long amount, long largest, boolean off)
 		{
-			this.off = off;
+			if (this.off != off)
+			{
+				this.off = off;
+				setIcon(icon);
+			}
 
-			value.setText(DoomFormat.count(amount));
-			value.setForeground(amount > 0 && !off
-				? ColorScheme.TEXT_COLOR
-				: ColorScheme.LIGHT_GRAY_COLOR);
+			setAmount(amount, off ? 0 : largest,
+				off ? ColorScheme.LIGHT_GRAY_COLOR : ColorScheme.TEXT_COLOR);
 			name.setForeground(off ? ColorScheme.MEDIUM_GRAY_COLOR : ColorScheme.TEXT_COLOR);
 
-			// Led by the name, which is the only place it is written when an icon stands in for it.
-			String tooltip = off
+			// A heading's row, which has no counters under it, says which ones it adds up.
+			List<String> from = line.sources();
+			setToolTipText("<html>" + line.label() + "<br>" + (off
 				? "Click to show this line on the chart"
-				: DoomFormat.count(amount) + " " + series.unit().description()
-					+ " - click to hide this line";
-
-			setToolTipText("<html>" + series.label() + "<br>" + tooltip + sources + "</html>");
-
-			fill = off || amount <= 0 || largest <= 0 ? 0 : (double) amount / largest;
-			showName();
-			repaint();
+				: DoomFormat.count(amount) + " " + line.unit().description()
+					+ " - click to hide this line")
+				+ (from.isEmpty() ? "" : "<br><br>Counted from:<br>" + String.join("<br>", from))
+				+ "</html>");
 		}
 
-		/**
-		 * The name and the picture beside it, the picture faded while the line is off as the words
-		 * are.
-		 */
-		private void showName()
-		{
-			BufferedImage icon = series.icon(icons);
-
-			if (icon == shownIcon && off == shownOff)
-			{
-				return;
-			}
-
-			shownIcon = icon;
-			shownOff = off;
-			PanelStyle.nameAndIcon(name, series.label(),
-				icon == null || !off ? icon : IconArt.fade(icon, OFF_ALPHA));
-		}
-
+		/** Faded while the line is off, as its name is. */
 		@Override
-		protected void paintComponent(Graphics g)
+		void setIcon(BufferedImage icon)
 		{
-			g.setColor(stripe);
-			g.fillRect(0, 0, getWidth(), getHeight());
-
-			if (fill > 0)
-			{
-				Color color = series.seriesColor();
-				g.setColor(PanelStyle.meterFill(color));
-				g.fillRect(0, 0, (int) (getWidth() * PanelStyle.METER_WIDTH * fill), getHeight());
-			}
+			this.icon = icon;
+			super.setIcon(icon == null || !off ? icon : IconArt.fade(icon, OFF_ALPHA));
 		}
 
 		/** Filled while the line is on the chart, hollow once it is off; split for a dashed line. */
@@ -628,23 +329,22 @@ class RunLegendPanel extends JPanel
 			protected void paintComponent(Graphics g)
 			{
 				int y = (getHeight() - SWATCH) / 2;
-				g.setColor(series.seriesColor());
+				g.setColor(line.seriesColor());
 
 				if (off)
 				{
 					g.drawRect(0, y, SWATCH - 1, SWATCH - 1);
-					return;
 				}
-
-				if (series.dashed())
+				else if (line.dashed())
 				{
 					int half = (SWATCH - DASH_GAP) / 2;
 					g.fillRect(0, y, half, SWATCH);
 					g.fillRect(SWATCH - half, y, half, SWATCH);
-					return;
 				}
-
-				g.fillRect(0, y, SWATCH, SWATCH);
+				else
+				{
+					g.fillRect(0, y, SWATCH, SWATCH);
+				}
 			}
 		}
 	}

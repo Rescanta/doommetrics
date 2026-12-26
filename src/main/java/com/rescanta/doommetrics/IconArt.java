@@ -4,7 +4,6 @@ import java.awt.AlphaComposite;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.image.BufferedImage;
-import java.awt.image.RescaleOp;
 import net.runelite.api.gameval.ItemID;
 import net.runelite.api.gameval.SpriteID;
 import net.runelite.client.util.ImageUtil;
@@ -124,15 +123,6 @@ final class IconArt
 		graphics.drawImage(image, 0, 0, null);
 		graphics.dispose();
 		return faded;
-	}
-
-	/** A picture with its colours brought down to {@code brightness}, its shape kept. */
-	static BufferedImage darken(BufferedImage image, float brightness)
-	{
-		BufferedImage dark = copy(image);
-		new RescaleOp(new float[]{brightness, brightness, brightness, 1f}, new float[4], null)
-			.filter(dark, dark);
-		return dark;
 	}
 
 	/**

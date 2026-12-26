@@ -23,7 +23,7 @@ class PanelFeed
 	private final Totals totals;
 	private final MilestoneTracker milestones;
 
-	private DoomMetricsPanel panel;
+	private volatile DoomMetricsPanel panel;
 
 	/** The plugin's icon, for the detail window's taskbar entry. */
 	private volatile BufferedImage icon;

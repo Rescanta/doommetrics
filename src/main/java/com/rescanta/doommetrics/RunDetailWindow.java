@@ -3,7 +3,6 @@ package com.rescanta.doommetrics;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.GridLayout;
 import java.awt.Rectangle;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
@@ -23,7 +22,6 @@ import javax.swing.Scrollable;
 import javax.swing.ScrollPaneConstants;
 import javax.swing.SwingConstants;
 import javax.swing.border.EmptyBorder;
-import net.runelite.client.ui.ColorScheme;
 import net.runelite.client.ui.components.materialtabs.MaterialTab;
 import net.runelite.client.ui.components.materialtabs.MaterialTabGroup;
 
@@ -80,9 +78,7 @@ class RunDetailWindow extends JFrame
 
 	private final JPanel summary = PanelStyle.column(3);
 
-	/** The two figures at the head of the sidebar - see {@link DoomMetricsPanel.Live}. */
-	private final JLabel[] heroCaptions = new JLabel[DoomMetricsPanel.Live.HERO_ROWS];
-	private final JLabel[] heroValues = new JLabel[DoomMetricsPanel.Live.HERO_ROWS];
+	private final RunHeader header = new RunHeader(6, SwingConstants.LEFT);
 
 	private final JPanel summaryRows = PanelStyle.column(PanelStyle.ROW_GAP);
 	private final JLabel idle = PanelStyle.caption(View.LAST.idle, SwingConstants.LEFT);
@@ -277,31 +273,10 @@ class RunDetailWindow extends JFrame
 	{
 		int shown = -1;
 		status.show(live);
+		header.show(live);
 
-		if (live == null)
+		if (live != null)
 		{
-			for (int i = 0; i < DoomMetricsPanel.Live.HERO_ROWS; i++)
-			{
-				heroValues[i].setText("-");
-				heroValues[i].setForeground(DoomColors.DIMMED);
-			}
-
-			heroCaptions[0].setText("Delve");
-			heroCaptions[1].setText("Time");
-		}
-		else
-		{
-			for (int i = 0; i < DoomMetricsPanel.Live.HERO_ROWS; i++)
-			{
-				heroCaptions[i].setText(live.labels[i]);
-				heroValues[i].setText(live.values[i]);
-			}
-
-			heroValues[0].setForeground(live.died
-				? ColorScheme.PROGRESS_ERROR_COLOR
-				: DoomColors.PLAIN);
-			heroValues[1].setForeground(live.finished ? DoomColors.DIMMED : DoomColors.PLAIN);
-
 			shown = 0;
 
 			for (int i = DoomMetricsPanel.Live.HERO_ROWS; i < DoomMetricsPanel.Live.ROWS; i++)
@@ -364,21 +339,6 @@ class RunDetailWindow extends JFrame
 	/** The same head the side panel gives the run. */
 	private void buildSummary()
 	{
-		JPanel hero = new JPanel(new GridLayout(1, 2, 6, 0));
-		hero.setBackground(PanelStyle.CARD);
-
-		for (int i = 0; i < DoomMetricsPanel.Live.HERO_ROWS; i++)
-		{
-			heroCaptions[i] = PanelStyle.caption("", SwingConstants.LEFT);
-			heroValues[i] = PanelStyle.hero("-", SwingConstants.LEFT);
-
-			JPanel tile = new JPanel(new BorderLayout());
-			tile.setBackground(PanelStyle.CARD);
-			tile.add(heroCaptions[i], BorderLayout.NORTH);
-			tile.add(heroValues[i], BorderLayout.CENTER);
-			hero.add(tile);
-		}
-
 		for (int i = DoomMetricsPanel.Live.HERO_ROWS; i < DoomMetricsPanel.Live.ROWS; i++)
 		{
 			rowCaptions[i] = PanelStyle.caption("", SwingConstants.LEFT);
@@ -388,7 +348,7 @@ class RunDetailWindow extends JFrame
 				: pair(rowCaptions[i], rowValues[i]);
 		}
 
-		summary.add(hero);
+		summary.add(header);
 		summary.add(PanelStyle.rule());
 		summary.add(summaryRows);
 		showLive(null);

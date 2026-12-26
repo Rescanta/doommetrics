@@ -37,11 +37,6 @@ final class SessionClock
 	 */
 	private final List<Stretch> leftOut = new ArrayList<>();
 
-	boolean isStarted()
-	{
-		return startedAt != null;
-	}
-
 	/** Starts the clock from {@code at}. Does nothing if it is already going. */
 	void start(Instant at)
 	{

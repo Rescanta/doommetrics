@@ -129,4 +129,19 @@ public class MilestoneStoreTest
 		// 3 to 12.
 		assertEquals(7, summary.recentTicks);
 	}
+
+	/** Negative stored counts or times are cleared rather than misreported. */
+	@Test
+	public void negativeStoredFieldsAreSanitised()
+	{
+		MilestoneTable restored = new MilestoneTable();
+		restored.replaceAll(store.decode("{\"rows\":{\"10\":{\"kc\":-3,\"pbTicks\":-50,"
+			+ "\"timed\":-1,\"sumTicks\":-200}}}"));
+
+		MilestoneTable.Row row = restored.getRows().get(10);
+		assertEquals(0, row.kc);
+		assertEquals(0, row.pbTicks);
+		assertEquals(0, row.timed);
+		assertEquals(0, row.sumTicks);
+	}
 }

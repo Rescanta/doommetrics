@@ -156,6 +156,10 @@ public class SavedRunTest
 		assertNull(DelveRun.restore(empty));
 		assertNull(new SavedRunStore(gson, executor, folder.getRoot()).decode("{\"v\":1}"));
 		assertNull(new SavedRunStore(gson, executor, folder.getRoot()).decode("not json"));
+
+		SavedRun badFight = ended(2, EndReason.FINISHED).save();
+		badFight.clears.get(0).fight = -100L;
+		assertNull(DelveRun.restore(badFight));
 	}
 
 	@Test

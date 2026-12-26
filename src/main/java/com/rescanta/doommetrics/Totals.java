@@ -41,15 +41,6 @@ class Totals
 		this.liveRun = liveRun;
 	}
 
-	/** Drops everything held in memory. The lifetime figures stay saved. */
-	void reset()
-	{
-		forgetSession();
-		lifetime = new DelveTotals();
-		lifetimeCombat = new CombatTotals();
-		sessionProfile = null;
-	}
-
 	/** Starts the session over. Combat not yet banked is dropped - flush it first to keep it. */
 	void forgetSession()
 	{
@@ -99,6 +90,7 @@ class Totals
 		sessionProfile = profile;
 		session = new DelveTotals();
 		sessionCombat = new CombatTotals();
+		unbankedCombat = new CombatTotals();
 		sessionClock.reset();
 	}
 

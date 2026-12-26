@@ -1,7 +1,6 @@
 package com.rescanta.doommetrics;
 
 import com.google.gson.Gson;
-import com.google.gson.JsonSyntaxException;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import lombok.extern.slf4j.Slf4j;
@@ -78,7 +77,7 @@ class TotalsStore
 			totals.sanitise();
 			return totals;
 		}
-		catch (JsonSyntaxException e)
+		catch (RuntimeException e)
 		{
 			// Better to start over than to wedge the panel on a value that cannot be parsed.
 			log.warn("Discarding unreadable lifetime combat totals", e);
@@ -111,7 +110,7 @@ class TotalsStore
 
 			return totals;
 		}
-		catch (JsonSyntaxException e)
+		catch (RuntimeException e)
 		{
 			// Better to start over than to wedge the panel on a value that cannot be parsed.
 			log.warn("Discarding unreadable lifetime totals", e);

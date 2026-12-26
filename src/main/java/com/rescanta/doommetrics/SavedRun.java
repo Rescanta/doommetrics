@@ -78,7 +78,8 @@ class SavedRun
 
 		for (Clear clear : clears)
 		{
-			if (clear == null || clear.level <= previous || clear.segment < 0)
+			if (clear == null || clear.level <= previous || clear.segment < 0
+				|| (clear.fight != null && clear.fight < 0))
 			{
 				return false;
 			}

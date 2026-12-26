@@ -1,6 +1,5 @@
 package com.rescanta.doommetrics;
 
-import java.util.Arrays;
 
 /** The arithmetic behind {@link DelveChart}'s axes, averaging and drop lane. */
 final class ChartMath
@@ -10,6 +9,8 @@ final class ChartMath
 
 	/** Clock-friendly gridline steps, in seconds. */
 	private static final int[] TIME_STEPS = {5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600};
+
+	private static final int[] MANTISSAS = {1, 2, 5};
 
 	private ChartMath()
 	{
@@ -42,18 +43,30 @@ final class ChartMath
 	 */
 	static int niceStep(int span, int maxTicks)
 	{
-		for (int decade = 1; ; decade *= 10)
+		if (span <= 0 || maxTicks <= 0)
 		{
-			for (int mantissa : new int[]{1, 2, 5})
+			return 1;
+		}
+
+		for (long decade = 1; decade <= Integer.MAX_VALUE; decade *= 10)
+		{
+			for (int mantissa : MANTISSAS)
 			{
-				int step = mantissa * decade;
+				long step = mantissa * decade;
+
+				if (step >= Integer.MAX_VALUE)
+				{
+					return Integer.MAX_VALUE;
+				}
 
 				if (span / step <= maxTicks)
 				{
-					return step;
+					return (int) step;
 				}
 			}
 		}
+
+		return Integer.MAX_VALUE;
 	}
 
 	/** {@link #niceStep} for a clock, off {@link #TIME_STEPS}. */
@@ -100,43 +113,5 @@ final class ChartMath
 		}
 
 		return out;
-	}
-
-	/**
-	 * The lowest lane row each icon fits in without overlap, or the last row when none has room.
-	 */
-	static int[] stackRows(int[] lefts, int spacing, int maxRows)
-	{
-		Integer[] order = new Integer[lefts.length];
-
-		for (int i = 0; i < order.length; i++)
-		{
-			order[i] = i;
-		}
-
-		Arrays.sort(order, (a, b) -> Integer.compare(lefts[a], lefts[b]));
-
-		int[] rows = new int[lefts.length];
-		int[] free = new int[maxRows];
-		Arrays.fill(free, Integer.MIN_VALUE);
-
-		for (int i : order)
-		{
-			int row = maxRows - 1;
-
-			for (int r = 0; r < maxRows; r++)
-			{
-				if (lefts[i] >= free[r])
-				{
-					row = r;
-					break;
-				}
-			}
-
-			rows[i] = row;
-			free[row] = lefts[i] + spacing;
-		}
-
-		return rows;
 	}
 }

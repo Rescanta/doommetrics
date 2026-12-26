@@ -1,70 +1,63 @@
 package com.rescanta.doommetrics;
 
 /**
- * Takes natural regeneration (the prayer regeneration potion, natural hitpoints) out of a rise, so
- * what is left is what the gear gave back. Drips never pass the trained level, and below it they
- * land on an exact cadence, learned only from points nothing else explains. Errs a point short.
+ * Takes what comes back on its own (the prayer regeneration potion, natural hitpoints) and what
+ * was accounted for already out of a rise, so what is left is what the gear gave back. Drips never
+ * pass the trained level, and below it they land on an exact cadence, learned only from points
+ * nothing else explains. Errs a point short.
  */
 final class Regeneration
 {
 	/** The tick a drip was last seen on, which lays the grid, or -1 while nothing has laid it. */
 	private int lastDrip = -1;
 
-	/**
-	 * How much of a rise the player's gear gave back.
-	 *
-	 * @param from    the boosted level before the rise
-	 * @param to      the boosted level after it
-	 * @param natural the trained level, as far as a drip can reach
-	 * @param tick    the tick the level went up on
-	 * @param period  how often this drips, in ticks, or 0 when nothing is dripping
-	 * @param spare   whether nothing else can explain the rise, which makes it safe to learn from
-	 * @return the points to credit
-	 */
-	int without(int from, int to, int natural, int tick, int period, boolean spare)
-	{
-		int rise = to - from;
+	/** The cadence {@link #lastDrip} was learned at, so a toggled boost or new potion drops it. */
+	private int lastPeriod;
 
-		// Nothing to take out: either nothing is dripping, or the level was already as high as a
-		// drip could have carried it.
-		if (period <= 0 || from >= natural)
-		{
-			return rise;
-		}
-
-		if (rise == 1 && spare)
-		{
-			lastDrip = tick;
-			return 0;
-		}
-
-		if (lastDrip < 0)
-		{
-			// Nothing has laid the grid yet, so nothing is due. The first drip to fall in the open
-			// lays it, which on either cadence is a matter of a minute at the outside.
-			return rise;
-		}
-
-		if (tick < lastDrip)
-		{
-			// The client's tick counter has been round a login, so the grid was laid against one
-			// that no longer runs and is dropped rather than measured from.
-			lastDrip = -1;
-			return rise;
-		}
-
-		if ((tick - lastDrip) % period != 0)
-		{
-			return rise;
-		}
-
-		lastDrip = tick;
-		return rise - 1;
-	}
-
-	/** Forgets the grid. The tick counter it was laid against does not survive a login. */
 	void reset()
 	{
 		lastDrip = -1;
+		lastPeriod = 0;
+	}
+
+	/**
+	 * How much of a rise the player's gear gave back.
+	 *
+	 * @param spare whether nothing else can explain the rise, which makes it safe to learn from
+	 */
+	int without(FightTick.Rise rise, int tick, boolean spare)
+	{
+		if (rise == null)
+		{
+			return 0;
+		}
+
+		int left = Math.max(0, rise.to - rise.from - rise.known);
+
+		if (rise.period <= 0)
+		{
+			reset();
+			return left;
+		}
+
+		if (lastDrip >= 0 && (tick < lastDrip || rise.period != lastPeriod))
+		{
+			reset();
+		}
+
+		if (rise.from >= rise.level)
+		{
+			return left;
+		}
+
+		if (spare && left == 1)
+		{
+			lastDrip = tick;
+			lastPeriod = rise.period;
+			return 0;
+		}
+
+		boolean due = lastDrip >= 0 && tick > lastDrip && (tick - lastDrip) % rise.period == 0;
+		return due && left > 0 ? left - 1 : left;
 	}
 }
