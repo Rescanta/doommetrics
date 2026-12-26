@@ -105,11 +105,11 @@ final class AttackLedger
 		Attack attack = new Attack(tick.tick);
 		attack.spec = tick.spec;
 
-		// A blood or healing spell is cast with a staff in hand, and is no swing of it.
-		attack.weapon = swing == null || tick.bloodSpell || tick.healSpell ? null : swing.weapon;
+		// Some staves count as melee, and a cast is no swing of one.
+		attack.weapon = swing == null || swing.isCast() ? null : swing.weapon;
 		attack.bonus = swing == null ? 0 : swing.bonus;
 		int target = swing == null ? Attack.ANYTHING : swing.target;
-		attack.punish = attack.weapon != null && target >= 0 && (tick.praying || prayed);
+		attack.punish = attack.weapon != null && swing.isAtBoss() && (tick.praying || prayed);
 		attack.bringsBonus = attack.punish;
 
 		if (attack.weapon != null)

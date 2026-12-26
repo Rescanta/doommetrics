@@ -15,6 +15,7 @@ import static com.rescanta.doommetrics.Fight.spec;
 import static com.rescanta.doommetrics.Fight.swing;
 import static org.junit.Assert.assertEquals;
 import java.util.Arrays;
+import net.runelite.api.gameval.AnimationID;
 import net.runelite.api.gameval.NpcID;
 import org.junit.Test;
 
@@ -77,16 +78,48 @@ public class CombatTrackerTest
 		counts();
 	}
 
-	/** A staff counts as melee by its bonuses in some hands, but a cast is no swing. */
+	/** Some staves count as melee by their bonuses, but a cast is no swing, drained or splashed. */
 	@Test
-	public void aBloodOrHealingSpellCastIntoThePrayerIsNoPunish()
+	public void aSpellCastIntoThePrayerIsNoPunish()
 	{
 		fight.at(10, praying()).at(10, swing(PunishWeapon.OTHER))
+			.at(10, tick -> tick.swing.animation = AnimationID.ZAROS_VERTICAL_CASTING_WALKMERGE)
 			.at(10, tick -> tick.bloodSpell = true)
 			.at(11, hits(20)).at(13, hits(30))
 			.at(20, praying()).at(20, swing(PunishWeapon.OTHER))
-			.at(20, tick -> tick.healSpell = true)
+			.at(20, tick -> tick.swing.animation = AnimationID.ZAROS_CASTING)
 			.at(21, hits(20));
+
+		counts();
+	}
+
+	/** A melee hit can drain as a blood spell does, and an earlier spell can land on its tick. */
+	@Test
+	public void aSwingThatDrainsOrMeetsASpellsImpactIsStillAPunish()
+	{
+		fight.at(10, praying()).at(10, swing(PunishWeapon.SCYTHE, 24))
+			.at(10, tick -> tick.bloodSpell = true)
+			.at(11, hits(40)).at(12, others(24))
+			.at(20, praying()).at(20, swing(PunishWeapon.NOXIOUS_HALBERD, 29))
+			.at(20, tick -> tick.healSpell = true)
+			.at(21, hits(50)).at(22, others(29));
+
+		counts("scythePunish 40@11", "scythePunish 24@12",
+			"noxiousHalberdPunish 50@21", "noxiousHalberdPunish 29@22");
+	}
+
+	/** Only hits on the boss bring a bonus, so what else hurts it then is a larva or its shield. */
+	@Test
+	public void aSwingAtALarvaDuringThePrayerBringsNoBonus()
+	{
+		fight.at(10, praying()).at(10, swing(PunishWeapon.NOXIOUS_HALBERD, 29))
+			.at(10, tick ->
+			{
+				tick.swing.target = LARVA;
+				tick.swing.npc = NpcID.DOM_DEMONIC_ENERGY;
+			})
+			.at(11, hits(FightTick.By.US, LARVA, NpcID.DOM_DEMONIC_ENERGY, 2))
+			.at(12, others(24));
 
 		counts();
 	}

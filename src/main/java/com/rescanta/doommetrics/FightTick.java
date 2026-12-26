@@ -2,6 +2,7 @@ package com.rescanta.doommetrics;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.runelite.api.gameval.AnimationID;
 import net.runelite.api.gameval.NpcID;
 
 /**
@@ -73,6 +74,21 @@ final class FightTick
 
 		/** What each bonus hit of a punish with it comes to - see {@link PunishWeapon#bonus}. */
 		int bonus;
+
+		/** Whether it was an ancient spell. A drain in chat doesn't say so: a swing can drain too. */
+		boolean isCast()
+		{
+			return animation == AnimationID.ZAROS_CASTING
+				|| animation == AnimationID.ZAROS_CASTING_WALKMERGE
+				|| animation == AnimationID.ZAROS_VERTICAL_CASTING
+				|| animation == AnimationID.ZAROS_VERTICAL_CASTING_WALKMERGE
+				|| animation == AnimationID.ZAROS_VERTICAL_CASTING_PRIORITY;
+		}
+
+		boolean isAtBoss()
+		{
+			return target >= 0 && DoomMetricsPlugin.isDoomBoss(npc);
+		}
 	}
 
 	static final class Shot
