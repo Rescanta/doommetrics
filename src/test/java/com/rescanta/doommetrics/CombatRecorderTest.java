@@ -22,6 +22,7 @@ import net.runelite.api.Hitsplat;
 import net.runelite.api.HitsplatID;
 import net.runelite.api.Item;
 import net.runelite.api.ItemContainer;
+import net.runelite.api.MenuEntry;
 import net.runelite.api.NPC;
 import net.runelite.api.Player;
 import net.runelite.api.Projectile;
@@ -32,6 +33,7 @@ import net.runelite.api.events.FakeXpDrop;
 import net.runelite.api.events.GraphicChanged;
 import net.runelite.api.events.HitsplatApplied;
 import net.runelite.api.events.ItemContainerChanged;
+import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.ProjectileMoved;
 import net.runelite.api.gameval.AnimationID;
 import net.runelite.api.gameval.InventoryID;
@@ -136,6 +138,23 @@ public class CombatRecorderTest
 		AnimationChanged event = new AnimationChanged();
 		event.setActor(actor);
 		recorder.animationChanged(event);
+	}
+
+	private void click(String option)
+	{
+		MenuEntry entry = mock(MenuEntry.class);
+		when(entry.getOption()).thenReturn(option);
+		recorder.menuOptionClicked(new MenuOptionClicked(entry));
+	}
+
+	/** An Eldritch staff's spec, and the two ticks before its restore is due. */
+	private void eldritchSpec()
+	{
+		wield(ItemID.NIGHTMARE_STAFF_ELDRITCH, "Eldritch nightmare staff", false);
+		when(client.getVarpValue(VarPlayerID.SA_ENERGY)).thenReturn(250);
+		assertEquals(SpecWeapon.ELDRITCH_STAFF, endTick().spec);
+		endTick();
+		endTick();
 	}
 
 	private FightTick endTick()
@@ -280,6 +299,84 @@ public class CombatRecorderTest
 		assertEquals(Arrays.asList("bloodBarrage 5"), counted);
 	}
 
+	/** The Falador shield fills prayer up and stays in the inventory. */
+	@Test
+	public void aShieldsRefillIsNoRestoreOfTheStaffs()
+	{
+		eldritchSpec();
+		click("Recharge-prayer");
+		level(Skill.PRAYER, 99);
+		assertEquals(49, endTick().restored.known);
+		assertTrue(counted.isEmpty());
+
+		// The staff's own comes after it, on top of full.
+		level(Skill.PRAYER, 120);
+		assertEquals(0, endTick().restored.known);
+		assertEquals(Arrays.asList("eldritchPrayer 21"), counted);
+	}
+
+	/** Worn, its option reads differently. The refill may also come late. */
+	@Test
+	public void aRefillMayComeOnTheThirdTickAfterItsClick()
+	{
+		eldritchSpec();
+		click("<col=ff9040>Recharge\u00a0Prayer</col>");
+		endTick();
+		endTick();
+		level(Skill.PRAYER, 98);
+		endTick();
+
+		assertTrue(counted.isEmpty());
+	}
+
+	/** The first two shields give back a quarter and half of the level. */
+	@Test
+	public void aRefillThatIsNotToFullIsLeftOutToo()
+	{
+		eldritchSpec();
+		click("Recharge-prayer");
+		level(Skill.PRAYER, 74);
+		endTick();
+
+		assertTrue(counted.isEmpty());
+	}
+
+	/** On one tick, only what goes past full can't be the shield's. */
+	@Test
+	public void aRestoreOnTheTickOfARefillCountsPastFull()
+	{
+		eldritchSpec();
+		click("Recharge-prayer");
+		level(Skill.PRAYER, 110);
+		endTick();
+
+		assertEquals(Arrays.asList("eldritchPrayer 11"), counted);
+	}
+
+	/** Above full there is nothing for the shield to give. */
+	@Test
+	public void aClickAboveFullTakesNothingFromARestore()
+	{
+		level(Skill.PRAYER, 105);
+		eldritchSpec();
+		click("Recharge-prayer");
+		level(Skill.PRAYER, 120);
+		assertEquals(0, endTick().restored.known);
+
+		assertEquals(Arrays.asList("eldritchPrayer 15"), counted);
+	}
+
+	@Test
+	public void aRefillLongAfterItsClickIsNone()
+	{
+		click("Recharge-prayer");
+		eldritchSpec();
+		level(Skill.PRAYER, 99);
+		endTick();
+
+		assertEquals(Arrays.asList("eldritchPrayer 49"), counted);
+	}
+
 	/** The game reports a projectile on every frame it moves. */
 	@Test
 	public void aProjectileIsWrittenOnceFromTheTickItStartedOn()
@@ -417,6 +514,8 @@ public class CombatRecorderTest
 	public void nullMessagesAndMissingLocalPlayerDoNotThrow()
 	{
 		assertFalse(recorder.chatMessage(null));
+		click(null);
+		click("");
 
 		animate(player, SCYTHE_SWING);
 		when(client.getLocalPlayer()).thenReturn(null);

@@ -538,6 +538,7 @@ public class DoomMetricsPlugin extends Plugin implements RunWatcher.Listener
 	public void onMenuOptionClicked(MenuOptionClicked event)
 	{
 		runs.claims.menuOptionClicked(event);
+		combat.menuOptionClicked(event);
 	}
 
 	@Subscribe
