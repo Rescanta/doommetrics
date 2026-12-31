@@ -112,7 +112,7 @@ drops.
 
 **Heals and prayer.** Credited on the tick they are due after the spell or spec. Food and potions
 taken on the same tick are taken out by what they give at your levels, and so are natural
-regeneration and the prayer regeneration potion.
+regeneration, the prayer regeneration potion and the Falador shield's prayer refill.
 
 ## Chat
 

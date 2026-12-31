@@ -21,6 +21,7 @@ import net.runelite.api.events.FakeXpDrop;
 import net.runelite.api.events.GraphicChanged;
 import net.runelite.api.events.HitsplatApplied;
 import net.runelite.api.events.ItemContainerChanged;
+import net.runelite.api.events.MenuOptionClicked;
 import net.runelite.api.events.ProjectileMoved;
 import net.runelite.api.gameval.AnimationID;
 import net.runelite.api.gameval.InventoryID;
@@ -29,6 +30,7 @@ import net.runelite.api.gameval.NpcID;
 import net.runelite.api.gameval.SpotanimID;
 import net.runelite.api.gameval.VarPlayerID;
 import net.runelite.api.gameval.VarbitID;
+import net.runelite.client.util.Text;
 
 /**
  * Writes down what each game tick of a run says as a {@link FightTick}, and hands it to
@@ -51,6 +53,12 @@ class CombatRecorder
 		SpotanimID.SANGUINESTI_STAFF_IMPACT,
 		SpotanimID.SANGUINESTI_STAFF_IMPACT_JUSTICIAR
 	};
+
+	/** The Falador shield's option, which has a dash in the inventory and none when it is worn. */
+	private static final String REFILL_OPTION = "recharge prayer";
+
+	/** A refill comes on the tick after its click, or a little later on a slow connection. */
+	private static final int REFILL_TICKS = 3;
 
 	private static final int PRAYER_REGEN_PERIOD = 12;
 	private static final int HITPOINTS_REGEN_PERIOD = 100;
@@ -84,6 +92,9 @@ class CombatRecorder
 	private int healed;
 	private int restored;
 
+	/** How many more ticks a refill that was clicked may come on. */
+	private int refillTicks;
+
 	/**
 	 * @param running whether a run is in progress; nothing is written outside one
 	 */
@@ -103,6 +114,7 @@ class CombatRecorder
 	{
 		tracker.reset();
 		seen.clear();
+		refillTicks = 0;
 		nextTick();
 		carried = items.carried();
 	}
@@ -295,6 +307,16 @@ class CombatRecorder
 		});
 	}
 
+	/** The shield stays in the inventory, so its refill only shows by the click. */
+	void menuOptionClicked(MenuOptionClicked event)
+	{
+		if (running.getAsBoolean() && REFILL_OPTION.equalsIgnoreCase(
+			Text.removeTags(event.getMenuOption()).replace('-', ' ')))
+		{
+			refillTicks = REFILL_TICKS;
+		}
+	}
+
 	/** At 200 million experience the skill no longer moves, and the drop for a hit still comes. */
 	void fakeXpDrop(FakeXpDrop event)
 	{
@@ -338,7 +360,7 @@ class CombatRecorder
 
 		tick.healed = rise(Math.max(0, hitpoints - taken), Skill.HITPOINTS,
 			hitpointsRegenerationPeriod(), healed);
-		tick.restored = rise(prayer, Skill.PRAYER, prayerRegenerationPeriod(), restored);
+		tick.restored = rise(prayer, Skill.PRAYER, prayerRegenerationPeriod(), restored + refilled());
 		nextTick();
 
 		if (config.debugLogging() && log.isDebugEnabled())
@@ -347,6 +369,31 @@ class CombatRecorder
 		}
 
 		tracker.next(tick);
+	}
+
+	/**
+	 * What the Falador shield gave back: all that was missing, less a point that may have drained on
+	 * the same tick. A click that did nothing, its uses for the day gone, is told by prayer that
+	 * isn't full.
+	 */
+	private int refilled()
+	{
+		if (refillTicks == 0)
+		{
+			return 0;
+		}
+
+		refillTicks--;
+		int level = client.getRealSkillLevel(Skill.PRAYER);
+		int to = client.getBoostedSkillLevel(Skill.PRAYER);
+
+		if (to <= prayer || to < level - 1)
+		{
+			return 0;
+		}
+
+		refillTicks = 0;
+		return Math.max(0, level - prayer);
 	}
 
 	/** Starts on a new tick, from where everything stands now. */
