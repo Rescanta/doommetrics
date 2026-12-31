@@ -315,14 +315,27 @@ public class CombatRecorderTest
 		assertEquals(Arrays.asList("eldritchPrayer 21"), counted);
 	}
 
-	/** Worn, its option reads differently. The refill may also come late, with a point drained. */
+	/** Worn, its option reads differently. The refill may also come late. */
 	@Test
-	public void aRefillMayComeATickLateAndAPointShort()
+	public void aRefillMayComeOnTheThirdTickAfterItsClick()
 	{
 		eldritchSpec();
-		click("<col=ff9040>Recharge Prayer</col>");
+		click("<col=ff9040>Recharge\u00a0Prayer</col>");
+		endTick();
 		endTick();
 		level(Skill.PRAYER, 98);
+		endTick();
+
+		assertTrue(counted.isEmpty());
+	}
+
+	/** The first two shields give back a quarter and half of the level. */
+	@Test
+	public void aRefillThatIsNotToFullIsLeftOutToo()
+	{
+		eldritchSpec();
+		click("Recharge-prayer");
+		level(Skill.PRAYER, 74);
 		endTick();
 
 		assertTrue(counted.isEmpty());
@@ -340,16 +353,17 @@ public class CombatRecorderTest
 		assertEquals(Arrays.asList("eldritchPrayer 11"), counted);
 	}
 
-	/** Its uses for the day are gone, so prayer that isn't full is the staff's. */
+	/** Above full there is nothing for the shield to give. */
 	@Test
-	public void aClickThatRefillsNothingTakesNothingAway()
+	public void aClickAboveFullTakesNothingFromARestore()
 	{
+		level(Skill.PRAYER, 105);
 		eldritchSpec();
 		click("Recharge-prayer");
-		level(Skill.PRAYER, 74);
+		level(Skill.PRAYER, 120);
 		assertEquals(0, endTick().restored.known);
 
-		assertEquals(Arrays.asList("eldritchPrayer 24"), counted);
+		assertEquals(Arrays.asList("eldritchPrayer 15"), counted);
 	}
 
 	@Test
@@ -500,6 +514,8 @@ public class CombatRecorderTest
 	public void nullMessagesAndMissingLocalPlayerDoNotThrow()
 	{
 		assertFalse(recorder.chatMessage(null));
+		click(null);
+		click("");
 
 		animate(player, SCYTHE_SWING);
 		when(client.getLocalPlayer()).thenReturn(null);

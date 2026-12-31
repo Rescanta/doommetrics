@@ -307,11 +307,13 @@ class CombatRecorder
 		});
 	}
 
-	/** The shield stays in the inventory, so its refill only shows by the click. */
+	/** The shield isn't used up, so its refill only shows by the click. */
 	void menuOptionClicked(MenuOptionClicked event)
 	{
-		if (running.getAsBoolean() && REFILL_OPTION.equalsIgnoreCase(
-			Text.removeTags(event.getMenuOption()).replace('-', ' ')))
+		String option = event.getMenuOption();
+
+		if (running.getAsBoolean() && option != null
+			&& REFILL_OPTION.equals(Text.standardize(option).replace('-', ' ')))
 		{
 			refillTicks = REFILL_TICKS;
 		}
@@ -372,9 +374,8 @@ class CombatRecorder
 	}
 
 	/**
-	 * What the Falador shield gave back: all that was missing, less a point that may have drained on
-	 * the same tick. A click that did nothing, its uses for the day gone, is told by prayer that
-	 * isn't full.
+	 * What the Falador shield may have given back: anything up to full, as the lesser ones only
+	 * refill a part. A restore on the same ticks can come out short by it, never over.
 	 */
 	private int refilled()
 	{
@@ -384,16 +385,7 @@ class CombatRecorder
 		}
 
 		refillTicks--;
-		int level = client.getRealSkillLevel(Skill.PRAYER);
-		int to = client.getBoostedSkillLevel(Skill.PRAYER);
-
-		if (to <= prayer || to < level - 1)
-		{
-			return 0;
-		}
-
-		refillTicks = 0;
-		return Math.max(0, level - prayer);
+		return Math.max(0, client.getRealSkillLevel(Skill.PRAYER) - prayer);
 	}
 
 	/** Starts on a new tick, from where everything stands now. */
